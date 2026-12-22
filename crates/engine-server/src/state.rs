@@ -19,6 +19,9 @@ pub struct SyncJobStatus {
     pub warnings: Vec<String>,
 }
 
+pub type ResearchCacheEntry = (DateTime<Utc>, serde_json::Value);
+pub type ResearchCache = Arc<RwLock<HashMap<(String, String), ResearchCacheEntry>>>;
+
 #[derive(Clone)]
 pub struct AppState {
     pub db: Database,
@@ -28,6 +31,7 @@ pub struct AppState {
     pub auth_username: String,
     pub auth_password: String,
     pub sync_jobs: Arc<RwLock<HashMap<String, SyncJobStatus>>>,
+    pub research_cache: ResearchCache,
 }
 
 impl AppState {
@@ -38,7 +42,7 @@ impl AppState {
             api_token.clone(),
             api_token,
             "fiyya".to_string(),
-            "Fiyyatrading2026".to_string(),
+            "change-me".to_string(),
         )
     }
 
@@ -58,6 +62,7 @@ impl AppState {
             auth_username: auth_username.trim().to_lowercase(),
             auth_password,
             sync_jobs: Arc::new(RwLock::new(HashMap::new())),
+            research_cache: Arc::new(RwLock::new(HashMap::new())),
         }
     }
 }

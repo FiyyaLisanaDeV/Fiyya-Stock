@@ -42,6 +42,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _selectedDetail = MutableStateFlow<UiDataState<EmitenDetailResponse>>(UiDataState.Loading)
     val selectedDetail: StateFlow<UiDataState<EmitenDetailResponse>> = _selectedDetail.asStateFlow()
 
+    // Keyed by "TICKER:lens" (e.g. "BMRI:brief")
+    private val _researchLenses = MutableStateFlow<Map<String, UiDataState<ResearchEnvelopeDto>>>(emptyMap())
+    val researchLenses: StateFlow<Map<String, UiDataState<ResearchEnvelopeDto>>> = _researchLenses.asStateFlow()
+
     private val _screener = MutableStateFlow<UiDataState<ScreenerResponse>>(UiDataState.Loading)
     val screener: StateFlow<UiDataState<ScreenerResponse>> = _screener.asStateFlow()
 
@@ -182,6 +186,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 api.getEmitenDetail(ticker.uppercase())
             }
         )
+    }
+
+    fun loadResearchLens(ticker: String, lens: String, forceRefresh: Boolean = false) = viewModelScope.launch {
+        if (!_isLoggedIn.value) return@launch
+        val t = ticker.trim().uppercase()
+        val l = lens.trim().lowercase()
+        val stateKey = "$t:$l"
+        val current = _researchLenses.value[stateKey]
+        if (!forceRefresh && current is UiDataState.Online) return@launch
+
+        _researchLenses.value = _researchLenses.value + (stateKey to UiDataState.Loading)
+        val result = handleAuthGuard(
+            repo.fetchWithReadCache("research_${t}_${l}", ResearchEnvelopeDto.serializer()) {
+                api.getResearchLens(t, l, if (forceRefresh) true else null)
+            }
+        )
+        _researchLenses.value = _researchLenses.value + (stateKey to result)
     }
 
     fun loadScreener(

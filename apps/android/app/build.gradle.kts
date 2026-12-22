@@ -14,8 +14,8 @@ android {
         applicationId = "dev.fiyya.stockengine"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "4.0.0"
+        versionCode = 430
+        versionName = "4.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

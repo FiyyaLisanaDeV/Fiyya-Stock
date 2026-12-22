@@ -25,6 +25,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/emitens", get(routes::list_emitens))
         .route("/emitens/:ticker", get(routes::get_emiten_detail))
         .route("/emitens/:ticker/rules", put(routes::update_emiten_rules))
+        .route("/research/:ticker/:lens", get(routes::get_research_lens))
         .route("/verified", post(routes::post_verified_financial))
         .route("/screener", get(routes::get_screener))
         .route("/watchlist", post(routes::post_watchlist))
@@ -186,5 +187,52 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(me.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn research_lens_endpoint_validates_and_serves_fixture() {
+        let app = test_app();
+
+        // Valid lens using local fixture => 200 OK
+        let ok = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/research/BMRI/fundamental")
+                    .header("Authorization", "Bearer secret-test-token")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(ok.status(), StatusCode::OK);
+
+        // Invalid lens => 400 Bad Request
+        let bad_lens = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/research/BMRI/invalid_lens")
+                    .header("Authorization", "Bearer secret-test-token")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(bad_lens.status(), StatusCode::BAD_REQUEST);
+
+        // Invalid ticker => 400 Bad Request
+        let bad_ticker = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/research/BAD_TICKER_12345/brief")
+                    .header("Authorization", "Bearer secret-test-token")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(bad_ticker.status(), StatusCode::BAD_REQUEST);
     }
 }

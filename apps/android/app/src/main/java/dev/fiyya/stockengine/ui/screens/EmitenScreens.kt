@@ -202,7 +202,7 @@ fun EmitenDetailScreen(
 }
 
 @Composable
-private fun ThesisSubTab(d: EmitenDetailResponse) {
+internal fun ThesisSubTab(d: EmitenDetailResponse) {
     val eval = d.thesisEvaluation
     CockpitCard {
         Text("Checklist Syarat Tambah Beli", style = MaterialTheme.typography.titleMedium)
@@ -281,7 +281,7 @@ private fun FinancialsSubTab(d: EmitenDetailResponse) {
 }
 
 @Composable
-private fun MacroSpreadSubTab(d: EmitenDetailResponse) {
+internal fun MacroSpreadSubTab(d: EmitenDetailResponse) {
     var simId10y by remember(d.id10yPct) { mutableFloatStateOf(d.id10yPct.toFloat()) }
     val dy = d.effectiveFinancial?.divYield
     val per = d.effectiveFinancial?.per
@@ -304,7 +304,7 @@ private fun MacroSpreadSubTab(d: EmitenDetailResponse) {
 }
 
 @Composable
-private fun SeasonalitySubTab(d: EmitenDetailResponse) {
+internal fun SeasonalitySubTab(d: EmitenDetailResponse) {
     val s = d.seasonality
     CockpitCard {
         Text("Seasonality Return Bulanan (Jan–Des)", style = MaterialTheme.typography.titleMedium)
@@ -322,7 +322,7 @@ private fun SeasonalitySubTab(d: EmitenDetailResponse) {
 }
 
 @Composable
-private fun TechnicalEmaMaSubTab(d: EmitenDetailResponse) {
+internal fun TechnicalEmaMaSubTab(d: EmitenDetailResponse) {
     val t = d.technicalLatest
     var preset by remember { mutableStateOf("CLEAN") }
 
@@ -383,7 +383,7 @@ private fun TechnicalEmaMaSubTab(d: EmitenDetailResponse) {
 }
 
 @Composable
-private fun VerifiedInputDialog(
+internal fun VerifiedInputDialog(
     ticker: String,
     isBank: Boolean,
     onDismiss: () -> Unit,

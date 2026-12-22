@@ -3,11 +3,17 @@ package dev.fiyya.stockengine
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -15,6 +21,7 @@ import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -45,7 +52,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun StockEngineApp(vm: MainViewModel) {
     // 4 Clear Primary Tabs: 0=Portofolio, 1=Kalender, 2=Screener, 3=Lainnya
@@ -53,6 +60,7 @@ fun StockEngineApp(vm: MainViewModel) {
     var detailTicker by remember { mutableStateOf<String?>(null) }
     var tradeOverlayTicker by remember { mutableStateOf<String?>(null) }
     var showTradeOverlay by remember { mutableStateOf(false) }
+    var showSearchDialog by remember { mutableStateOf(false) }
     var moreSubSection by remember { mutableIntStateOf(0) }
 
     val health by vm.health.collectAsState()
@@ -82,7 +90,7 @@ fun StockEngineApp(vm: MainViewModel) {
     val inOverlay = detailTicker != null || showTradeOverlay
     val topTitle = when {
         showTradeOverlay -> "Catat Transaksi"
-        detailTicker != null -> detailTicker ?: "Detail Emiten"
+        detailTicker != null -> "Riset ${detailTicker ?: ""}"
         selectedTab == 0 -> "Portofolio"
         selectedTab == 1 -> "Kalender Dividen"
         selectedTab == 2 -> "Screener"
@@ -114,6 +122,11 @@ fun StockEngineApp(vm: MainViewModel) {
                     }
                 },
                 actions = {
+                    if (!inOverlay) {
+                        IconButton(onClick = { showSearchDialog = true }) {
+                            Icon(Icons.Default.Search, contentDescription = "Cari Emiten IDX")
+                        }
+                    }
                     IconButton(onClick = { vm.refreshAll() }) {
                         Icon(Icons.Default.Refresh, contentDescription = "Muat Ulang")
                     }
@@ -157,7 +170,7 @@ fun StockEngineApp(vm: MainViewModel) {
         Box(Modifier.padding(padding)) {
             when {
                 showTradeOverlay -> TradeScreen(vm = vm, initialTicker = tradeOverlayTicker)
-                detailTicker != null -> EmitenDetailScreen(
+                detailTicker != null -> ResearchScreen(
                     ticker = detailTicker!!,
                     vm = vm,
                     onTradeTicker = { t ->
@@ -196,5 +209,66 @@ fun StockEngineApp(vm: MainViewModel) {
                 )
             }
         }
+    }
+
+    if (showSearchDialog) {
+        var inputTicker by remember { mutableStateOf("") }
+        val quickTickers = listOf("BMRI", "BBCA", "BBRI", "BBNI", "TLKM", "ASII", "ADRO", "ITMG", "PTBA", "ICBP")
+        AlertDialog(
+            onDismissRequest = { showSearchDialog = false },
+            title = { Text("Riset Saham IDX (~950 Emiten)") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Ketik kode ticker 4 huruf untuk membuka Brief, Fundamental, Valuation, Growth, Risk, Insights, dan Berita.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = inputTicker,
+                        onValueChange = { raw ->
+                            inputTicker = raw.uppercase().filter { it.isLetterOrDigit() }.take(6)
+                        },
+                        label = { Text("Kode Ticker (mis. BBCA)") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("Akses Cepat Bluechip:", style = MaterialTheme.typography.labelMedium)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        quickTickers.forEach { t ->
+                            AssistChip(
+                                onClick = {
+                                    showSearchDialog = false
+                                    detailTicker = t
+                                },
+                                label = { Text(t, maxLines = 1) }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = inputTicker.length in 2..6,
+                    onClick = {
+                        val target = inputTicker.trim().uppercase()
+                        showSearchDialog = false
+                        detailTicker = target
+                    }
+                ) {
+                    Text("Buka Riset")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSearchDialog = false }) {
+                    Text("Batal")
+                }
+            }
+        )
     }
 }

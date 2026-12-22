@@ -518,3 +518,236 @@ data class ResetPortfolioRequest(
     @SerialName("cash_balance_idr") val cashBalanceIdr: Double,
     val holdings: List<InitialHoldingInput>
 )
+
+// ==================== Universal Research Terminal (v4.3) ====================
+
+@Serializable
+data class ResearchEnvelopeDto(
+    val ticker: String = "",
+    val lens: String = "",
+    val provider: String = "",
+    @SerialName("fetched_at") val fetchedAt: String = "",
+    val cached: Boolean = false,
+    val stale: Boolean = false,
+    @SerialName("exit_code") val exitCode: Int = 0,
+    val warnings: List<String> = emptyList(),
+    @SerialName("in_portfolio") val inPortfolio: Boolean = false,
+    @SerialName("owned_lots") val ownedLots: Long = 0,
+    val data: kotlinx.serialization.json.JsonObject? = null
+)
+
+@Serializable
+data class ResearchQuoteData(
+    val symbol: String = "",
+    val name: String = "",
+    val price: Double? = null,
+    val change: Double? = null,
+    @SerialName("change_pct") val changePct: Double? = null,
+    @SerialName("previous_close") val previousClose: Double? = null,
+    val open: Double? = null,
+    @SerialName("day_high") val dayHigh: Double? = null,
+    @SerialName("day_low") val dayLow: Double? = null,
+    val volume: Long? = null,
+    @SerialName("market_cap") val marketCap: Double? = null,
+    @SerialName("week52_high") val week52High: Double? = null,
+    @SerialName("week52_low") val week52Low: Double? = null
+)
+
+@Serializable
+data class ResearchValuationMetrics(
+    @SerialName("pe_trailing") val peTrailing: Double? = null,
+    @SerialName("pe_forward") val peForward: Double? = null,
+    val peg: Double? = null,
+    @SerialName("price_to_book") val priceToBook: Double? = null,
+    @SerialName("price_to_sales") val priceToSales: Double? = null,
+    @SerialName("ev_to_ebitda") val evToEbitda: Double? = null,
+    @SerialName("ev_to_revenue") val evToRevenue: Double? = null
+)
+
+@Serializable
+data class ResearchProfitabilityMetrics(
+    val roe: Double? = null,
+    val roa: Double? = null,
+    @SerialName("gross_margin") val grossMargin: Double? = null,
+    @SerialName("operating_margin") val operatingMargin: Double? = null,
+    @SerialName("net_margin") val netMargin: Double? = null,
+    @SerialName("ebitda_margin") val ebitdaMargin: Double? = null
+)
+
+@Serializable
+data class ResearchHealthMetrics(
+    @SerialName("debt_to_equity") val debtToEquity: Double? = null,
+    @SerialName("current_ratio") val currentRatio: Double? = null,
+    @SerialName("quick_ratio") val quickRatio: Double? = null,
+    @SerialName("cash_per_share") val cashPerShare: Double? = null
+)
+
+@Serializable
+data class ResearchGrowthMetrics(
+    @SerialName("revenue_growth") val revenueGrowth: Double? = null,
+    @SerialName("earnings_growth") val earningsGrowth: Double? = null,
+    @SerialName("revenue_cagr_5y") val revenueCagr5y: Double? = null,
+    @SerialName("eps_growth_3y") val epsGrowth3y: Double? = null
+)
+
+@Serializable
+data class ResearchDividendMetrics(
+    @SerialName("yield_pct") val yieldPct: Double? = null,
+    @SerialName("payout_ratio") val payoutRatio: Double? = null,
+    @SerialName("annual_rate") val annualRate: Double? = null
+)
+
+@Serializable
+data class ResearchPerShareMetrics(
+    @SerialName("eps_ttm") val epsTtm: Double? = null,
+    @SerialName("book_value") val bookValue: Double? = null,
+    @SerialName("revenue_per_share") val revenuePerShare: Double? = null
+)
+
+@Serializable
+data class ResearchAnalystData(
+    val recommendation: String? = null,
+    @SerialName("target_mean") val targetMean: Double? = null,
+    @SerialName("target_high") val targetHigh: Double? = null,
+    @SerialName("target_low") val targetLow: Double? = null,
+    val analysts: Int? = null
+)
+
+@Serializable
+data class ResearchVerdictData(
+    val label: String = "",
+    val score: Double? = null,
+    val reasons: List<String> = emptyList(),
+    @SerialName("inputs_available") val inputsAvailable: Int? = null
+)
+
+@Serializable
+data class ResearchFundamentalsData(
+    val symbol: String = "",
+    val name: String = "",
+    val sector: String? = null,
+    val industry: String? = null,
+    val price: Double? = null,
+    @SerialName("market_cap") val marketCap: Double? = null,
+    val valuation: ResearchValuationMetrics? = null,
+    val profitability: ResearchProfitabilityMetrics? = null,
+    val health: ResearchHealthMetrics? = null,
+    val growth: ResearchGrowthMetrics? = null,
+    val dividend: ResearchDividendMetrics? = null,
+    @SerialName("per_share") val perShare: ResearchPerShareMetrics? = null,
+    val analyst: ResearchAnalystData? = null,
+    val verdict: ResearchVerdictData? = null
+)
+
+@Serializable
+data class ResearchNewsItem(
+    val title: String = "",
+    val url: String = "",
+    val source: String = "",
+    val published: String = "",
+    val summary: String? = null,
+    val scope: String? = null,
+    val sentiment: String? = null
+)
+
+@Serializable
+data class ResearchNewsSummary(
+    @SerialName("company_matches") val companyMatches: Int = 0,
+    val sentiment: String? = null,
+    val score: Double? = null,
+    val headlines: List<ResearchNewsItem> = emptyList()
+)
+
+@Serializable
+data class ResearchBriefData(
+    val symbol: String = "",
+    val name: String = "",
+    @SerialName("generated_at") val generatedAt: String = "",
+    @SerialName("key_points") val keyPoints: List<String> = emptyList(),
+    val quote: ResearchQuoteData? = null,
+    val fundamentals: ResearchFundamentalsData? = null,
+    val news: ResearchNewsSummary? = null
+)
+
+@Serializable
+data class ResearchReadingData(
+    val label: String = "",
+    val score: Double? = null,
+    @SerialName("inputs_available") val inputsAvailable: Int? = null,
+    val rules: List<String> = emptyList(),
+    val notes: List<String> = emptyList()
+)
+
+@Serializable
+data class ResearchValuationLens(
+    val price: Double? = null,
+    @SerialName("pe_trailing") val peTrailing: Double? = null,
+    @SerialName("pe_forward") val peForward: Double? = null,
+    val peg: Double? = null,
+    @SerialName("price_to_book") val priceToBook: Double? = null,
+    @SerialName("price_to_sales") val priceToSales: Double? = null,
+    @SerialName("ev_to_ebitda") val evToEbitda: Double? = null,
+    @SerialName("ev_to_revenue") val evToRevenue: Double? = null,
+    val reading: ResearchReadingData? = null
+)
+
+@Serializable
+data class ResearchGrowthLens(
+    @SerialName("revenue_growth_pct") val revenueGrowthPct: Double? = null,
+    @SerialName("earnings_growth_pct") val earningsGrowthPct: Double? = null,
+    @SerialName("revenue_cagr_5y_pct") val revenueCagr5yPct: Double? = null,
+    @SerialName("eps_growth_3y_pct") val epsGrowth3yPct: Double? = null,
+    @SerialName("eps_ttm") val epsTtm: Double? = null,
+    val reading: ResearchReadingData? = null
+)
+
+@Serializable
+data class ResearchRiskLens(
+    @SerialName("debt_to_equity") val debtToEquity: Double? = null,
+    @SerialName("current_ratio") val currentRatio: Double? = null,
+    @SerialName("quick_ratio") val quickRatio: Double? = null,
+    @SerialName("net_margin_pct") val netMarginPct: Double? = null,
+    @SerialName("eps_ttm") val epsTtm: Double? = null,
+    val reading: ResearchReadingData? = null
+)
+
+@Serializable
+data class ResearchInsightItem(
+    val category: String = "",
+    val name: String = "",
+    val statement: String = "",
+    @SerialName("short_statement") val shortStatement: String = "",
+    val status: String = "",
+    val criteria: String? = null,
+    val value: Double? = null,
+    @SerialName("benchmark_value") val benchmarkValue: Double? = null
+)
+
+@Serializable
+data class ResearchInsightsLens(
+    val good: Int = 0,
+    val bad: Int = 0,
+    val neutral: Int = 0,
+    @SerialName("not_rated") val notRated: Int = 0,
+    val peers: List<String> = emptyList(),
+    val insights: List<ResearchInsightItem> = emptyList()
+)
+
+@Serializable
+data class ResearchNewsLens(
+    @SerialName("company_matches") val companyMatches: Int = 0,
+    val scanned: Int = 0,
+    val items: List<ResearchNewsItem> = emptyList()
+)
+
+@Serializable
+data class ResearchSentimentLens(
+    val label: String = "",
+    val score: Double? = null,
+    val positive: Int = 0,
+    val negative: Int = 0,
+    val neutral: Int = 0,
+    @SerialName("top_positive_terms") val topPositiveTerms: List<String> = emptyList(),
+    @SerialName("top_negative_terms") val topNegativeTerms: List<String> = emptyList(),
+    val headlines: List<ResearchNewsItem> = emptyList()
+)

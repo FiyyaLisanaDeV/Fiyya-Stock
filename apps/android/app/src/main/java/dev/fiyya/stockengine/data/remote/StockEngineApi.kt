@@ -34,6 +34,13 @@ interface StockEngineApi {
     @GET("api/v1/emitens/{ticker}")
     suspend fun getEmitenDetail(@Path("ticker") ticker: String): EmitenDetailResponse
 
+    @GET("api/v1/research/{ticker}/{lens}")
+    suspend fun getResearchLens(
+        @Path("ticker") ticker: String,
+        @Path("lens") lens: String,
+        @Query("refresh") refresh: Boolean? = null
+    ): ResearchEnvelopeDto
+
     @POST("api/v1/verified")
     suspend fun postVerified(@Body body: VerifiedInputRequest): EmitenDetailResponse
 

@@ -382,4 +382,127 @@ impl IdxSidecarClient {
             },
         }
     }
+
+    pub const ALLOWED_LENSES: [&'static str; 8] = [
+        "brief",
+        "fundamental",
+        "valuation",
+        "growth",
+        "risk",
+        "insights",
+        "news",
+        "sentiment",
+    ];
+
+    /// Fetches any allowlisted `idx stocks <lens> <ticker>` JSON envelope on demand.
+    pub async fn fetch_lens_json(&self, lens: &str, ticker: &str) -> SidecarOutcome<serde_json::Value> {
+        let lens_lower = lens.trim().to_lowercase();
+        let t_upper = ticker.trim().to_uppercase();
+        if !Self::ALLOWED_LENSES.contains(&lens_lower.as_str()) {
+            return SidecarOutcome {
+                data: None,
+                provider: "idx".into(),
+                fetched_at: Utc::now(),
+                cached: false,
+                stale: true,
+                exit_code: 2,
+                error_kind: Some(SidecarErrorKind::UsageError),
+                warnings: vec![format!("Unsupported research lens: {lens_lower}")],
+            };
+        }
+
+        if self.mock_mode {
+            let path = self
+                .fixtures_dir
+                .join(format!("{}_{}.json", t_upper.to_lowercase(), lens_lower));
+            if let Ok(raw) = std::fs::read_to_string(&path) {
+                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                    return SidecarOutcome {
+                        data: val.get("data").cloned().or(Some(val)),
+                        provider: "mock_fixture".into(),
+                        fetched_at: Utc::now(),
+                        cached: true,
+                        stale: false,
+                        exit_code: 0,
+                        error_kind: None,
+                        warnings: vec!["MOCK MODE (fixture)".into()],
+                    };
+                }
+            }
+            return SidecarOutcome {
+                data: Some(serde_json::json!({ "symbol": t_upper, "lens": lens_lower })),
+                provider: "mock_fixture".into(),
+                fetched_at: Utc::now(),
+                cached: true,
+                stale: false,
+                exit_code: 0,
+                error_kind: None,
+                warnings: vec!["MOCK MODE (synthetic)".into()],
+            };
+        }
+
+        match self.run_raw(&["stocks", &lens_lower, &t_upper]).await {
+            Ok((0, stdout, _)) => match serde_json::from_str::<serde_json::Value>(&stdout) {
+                Ok(env) => {
+                    let provider = env
+                        .get("provider")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("idx")
+                        .to_string();
+                    let cached = env.get("cached").and_then(|v| v.as_bool()).unwrap_or(false);
+                    let stale = env.get("stale").and_then(|v| v.as_bool()).unwrap_or(false);
+                    let warnings = env
+                        .get("warnings")
+                        .and_then(|v| v.as_array())
+                        .map(|arr| {
+                            arr.iter()
+                                .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let data = env.get("data").cloned();
+                    SidecarOutcome {
+                        data,
+                        provider,
+                        fetched_at: Utc::now(),
+                        cached,
+                        stale,
+                        exit_code: 0,
+                        error_kind: None,
+                        warnings,
+                    }
+                }
+                Err(e) => SidecarOutcome {
+                    data: None,
+                    provider: "idx".into(),
+                    fetched_at: Utc::now(),
+                    cached: false,
+                    stale: true,
+                    exit_code: 1,
+                    error_kind: Some(SidecarErrorKind::ParseError),
+                    warnings: vec![format!("JSON parse error: {e}")],
+                },
+            },
+            Ok((code, _, stderr)) => SidecarOutcome {
+                data: None,
+                provider: "idx".into(),
+                fetched_at: Utc::now(),
+                cached: true,
+                stale: true,
+                exit_code: code,
+                error_kind: Self::map_exit_code(code),
+                warnings: vec![stderr],
+            },
+            Err(kind) => SidecarOutcome {
+                data: None,
+                provider: "idx".into(),
+                fetched_at: Utc::now(),
+                cached: true,
+                stale: true,
+                exit_code: if kind == SidecarErrorKind::BinaryMissing { 5 } else { 3 },
+                error_kind: Some(kind),
+                warnings: vec![format!("Sidecar unavailable: {:?}", kind)],
+            },
+        }
+    }
 }

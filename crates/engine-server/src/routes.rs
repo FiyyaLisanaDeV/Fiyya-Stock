@@ -1307,3 +1307,79 @@ pub async fn post_reset_initial_portfolio(
         Err(e) => api_err(e).into_response(),
     }
 }
+
+// 25. GET /api/v1/research/:ticker/:lens (Universal ~950 IDX ticker research via local idx sidecar)
+#[derive(Deserialize)]
+pub struct ResearchQuery {
+    pub refresh: Option<bool>,
+}
+
+pub async fn get_research_lens(
+    State(state): State<AppState>,
+    Path((ticker, lens)): Path<(String, String)>,
+    Query(q): Query<ResearchQuery>,
+) -> impl IntoResponse {
+    let t = ticker.trim().to_uppercase();
+    let l = lens.trim().to_lowercase();
+
+    if t.len() < 2 || t.len() > 6 || !t.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return api_err(DataError::Validation(format!("Kode ticker tidak valid: {t}")))
+            .into_response();
+    }
+    if !engine_data::idx_sidecar::IdxSidecarClient::ALLOWED_LENSES.contains(&l.as_str()) {
+        return api_err(DataError::Validation(format!(
+            "Lens tidak didukung: {l} (gunakan brief, fundamental, valuation, growth, risk, insights, news, sentiment)"
+        )))
+        .into_response();
+    }
+
+    let owned_lots = helper_portfolio_context(&state)
+        .ok()
+        .and_then(|(p, _, _, _, _, _)| p.positions.into_iter().find(|pos| pos.ticker == t))
+        .map(|pos| pos.total_lots)
+        .unwrap_or(0);
+
+    let cache_key = (t.clone(), l.clone());
+    let force_refresh = q.refresh.unwrap_or(false);
+    let ttl_secs = if l == "news" || l == "sentiment" { 600 } else { 900 };
+
+    if !force_refresh {
+        let guard = state.research_cache.read().await;
+        if let Some((ts, cached_val)) = guard.get(&cache_key) {
+            if (Utc::now() - *ts).num_seconds() < ttl_secs {
+                let mut payload = cached_val.clone();
+                if let Some(obj) = payload.as_object_mut() {
+                    obj.insert("cached".into(), json!(true));
+                    obj.insert("in_portfolio".into(), json!(owned_lots > 0));
+                    obj.insert("owned_lots".into(), json!(owned_lots));
+                }
+                return Json(payload).into_response();
+            }
+        }
+    }
+
+    let outcome = state.sidecar.fetch_lens_json(&l, &t).await;
+    let payload = json!({
+        "ticker": t,
+        "lens": l,
+        "provider": outcome.provider,
+        "fetched_at": outcome.fetched_at.to_rfc3339(),
+        "cached": outcome.cached,
+        "stale": outcome.stale,
+        "exit_code": outcome.exit_code,
+        "warnings": outcome.warnings,
+        "in_portfolio": owned_lots > 0,
+        "owned_lots": owned_lots,
+        "data": outcome.data
+    });
+
+    if outcome.exit_code == 0 && outcome.data.is_some() {
+        state
+            .research_cache
+            .write()
+            .await
+            .insert(cache_key, (Utc::now(), payload.clone()));
+    }
+
+    Json(payload).into_response()
+}
