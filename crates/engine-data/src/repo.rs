@@ -957,4 +957,81 @@ impl Database {
         }
         Ok(out)
     }
+
+    /// Atomically replaces pilot/existing ledger with the user's actual initial cash & holdings
+    /// while remaining 100% event-sourced (`DEPOSIT` + initial `BUY` entries).
+    pub fn reset_initial_portfolio(
+        &self,
+        cash_balance_idr: f64,
+        holdings: &[(String, i64, f64)],
+        as_of: NaiveDate,
+    ) -> Result<(), DataError> {
+        let mut conn = self.conn()?;
+        let tx = conn.transaction()?;
+        let now_str = Utc::now().to_rfc3339();
+        let date_str = as_of.format("%Y-%m-%d").to_string();
+
+        tx.execute("DELETE FROM trade_journal", [])?;
+        tx.execute("DELETE FROM cash_ledger", [])?;
+
+        let holdings_cost: f64 = holdings
+            .iter()
+            .filter(|(_, lots, price)| *lots > 0 && *price > 0.0)
+            .map(|(_, lots, price)| (*lots as f64) * 100.0 * (*price))
+            .sum();
+        let initial_deposit = (cash_balance_idr.max(0.0) + holdings_cost).round();
+
+        if initial_deposit > 0.0 {
+            tx.execute(
+                "INSERT INTO cash_ledger (entry_date, entry_type, amount_idr, ticker, notes, created_at)
+                 VALUES (?1, 'DEPOSIT', ?2, NULL, 'Modal & saldo awal portofolio', ?3)",
+                params![date_str, initial_deposit, now_str],
+            )?;
+        }
+
+        for (raw_ticker, lots, avg_price) in holdings {
+            let ticker = raw_ticker.trim().to_uppercase();
+            if ticker.is_empty() || *lots <= 0 || *avg_price <= 0.0 {
+                continue;
+            }
+            let exists: Option<String> = tx
+                .query_row(
+                    "SELECT ticker FROM emitens WHERE ticker = ?1",
+                    params![ticker],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if exists.is_none() {
+                tx.execute(
+                    "INSERT INTO emitens (ticker, name, sector, macro_cluster_2027, is_bank, status, created_at)
+                     VALUES (?1, ?2, 'IDX Equity', 'OTHER', 0, 'CORE', ?3)",
+                    params![ticker, format!("PT {ticker} Tbk"), now_str],
+                )?;
+            } else {
+                tx.execute(
+                    "UPDATE emitens SET status = 'CORE' WHERE ticker = ?1",
+                    params![ticker],
+                )?;
+            }
+
+            tx.execute(
+                "INSERT INTO trade_journal (
+                    ticker, action, trade_date, price, lots, fee_idr,
+                    thesis_status_at_trade, decision_score, reason_category,
+                    notes, override_warning, client_request_id, created_at
+                 ) VALUES (?1, 'BUY', ?2, ?3, ?4, 0.0, 'ON_THESIS', 85, 'THESIS_ACCUMULATION', 'Posisi awal portofolio', 0, NULL, ?5)",
+                params![ticker, date_str, avg_price, lots, now_str],
+            )?;
+
+            let gross = (*lots as f64) * 100.0 * (*avg_price);
+            tx.execute(
+                "INSERT INTO cash_ledger (entry_date, entry_type, amount_idr, ticker, notes, created_at)
+                 VALUES (?1, 'BUY_SETTLEMENT', ?2, ?3, 'Posisi awal portofolio', ?4)",
+                params![date_str, -gross, ticker, now_str],
+            )?;
+        }
+
+        tx.commit()?;
+        Ok(())
+    }
 }

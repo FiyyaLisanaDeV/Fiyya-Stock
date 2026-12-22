@@ -76,6 +76,8 @@ data class PortfolioSummaryDto(
     @SerialName("cash_balance_idr") val cashBalanceIdr: Double = 0.0,
     @SerialName("total_portfolio_idr") val totalPortfolioIdr: Double = 0.0,
     @SerialName("cash_buffer_pct") val cashBufferPct: Double = 0.0,
+    @SerialName("total_cost_idr") val totalCostIdr: Double = 0.0,
+    @SerialName("unrealized_pnl_idr") val unrealizedPnlIdr: Double = 0.0,
     @SerialName("est_annual_dividend_idr") val estAnnualDividendIdr: Double = 0.0,
     @SerialName("portfolio_yoc_pct") val portfolioYocPct: Double = 0.0,
     val positions: List<PositionDto> = emptyList(),
@@ -260,12 +262,24 @@ data class ActionQueueItemDto(
 )
 
 @Serializable
+data class NextDividendEventDto(
+    val id: Long = 0,
+    val ticker: String? = null,
+    @SerialName("event_date") val eventDate: String = "",
+    @SerialName("days_until") val daysUntil: Long = 0,
+    val title: String = "",
+    @SerialName("owned_lots") val ownedLots: Long = 0,
+    @SerialName("est_dividend_payout_idr") val estDividendPayoutIdr: Double? = null
+)
+
+@Serializable
 data class OverviewResponse(
     @SerialName("as_of_date") val asOfDate: String = "",
     val portfolio: PortfolioSummaryDto = PortfolioSummaryDto(),
     val audit: BehavioralAuditDto = BehavioralAuditDto(),
     @SerialName("macro_latest") val macroLatest: MacroBenchmarkDto? = null,
     @SerialName("macro_regime") val macroRegime: MacroRegimeDto = MacroRegimeDto(),
+    @SerialName("next_dividend_event") val nextDividendEvent: NextDividendEventDto? = null,
     @SerialName("thesis_cards") val thesisCards: List<ThesisCardDto> = emptyList(),
     @SerialName("action_queue") val actionQueue: List<ActionQueueItemDto> = emptyList()
 )
@@ -482,4 +496,25 @@ data class AuthTokenResponse(
     @SerialName("token_type") val tokenType: String = "Bearer",
     @SerialName("expires_in") val expiresIn: Long = 0,
     val username: String = ""
+)
+
+@Serializable
+data class CashEntryRequest(
+    @SerialName("entry_type") val entryType: String,
+    @SerialName("amount_idr") val amountIdr: Double,
+    val ticker: String? = null,
+    val notes: String = ""
+)
+
+@Serializable
+data class InitialHoldingInput(
+    val ticker: String,
+    val lots: Long,
+    @SerialName("avg_price_idr") val avgPriceIdr: Double
+)
+
+@Serializable
+data class ResetPortfolioRequest(
+    @SerialName("cash_balance_idr") val cashBalanceIdr: Double,
+    val holdings: List<InitialHoldingInput>
 )

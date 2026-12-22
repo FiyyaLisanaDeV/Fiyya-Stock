@@ -215,12 +215,40 @@ pub async fn get_overview(State(state): State<AppState>) -> impl IntoResponse {
         }));
     }
 
-    // Upcoming dividend cum date within 14 days
+    // Upcoming dividend cum date within 14 days + closest next dividend for Card 2
+    let mut next_dividend_event: Option<serde_json::Value> = None;
     for ev in events
         .iter()
         .filter(|e| e.event_type == "DIVIDEND" && !e.is_completed)
     {
         let days = (ev.event_date - today).num_days();
+        if days >= 0 && next_dividend_event.is_none() {
+            let owned_lots = ev
+                .ticker
+                .as_ref()
+                .and_then(|t| portfolio.positions.iter().find(|p| &p.ticker == t))
+                .map(|p| p.total_lots)
+                .unwrap_or(0);
+            let dps = ev
+                .ticker
+                .as_ref()
+                .and_then(|t| state.db.get_effective_latest_financial(t).ok().flatten())
+                .and_then(|f| f.dps);
+            let est_payout = if owned_lots > 0 {
+                dps.map(|d| (d * ((owned_lots * SHARES_PER_LOT) as f64)).round())
+            } else {
+                None
+            };
+            next_dividend_event = Some(json!({
+                "id": ev.id,
+                "ticker": ev.ticker,
+                "event_date": ev.event_date,
+                "days_until": days,
+                "title": ev.title,
+                "owned_lots": owned_lots,
+                "est_dividend_payout_idr": est_payout
+            }));
+        }
         if (0..=14).contains(&days) {
             action_queue.push(json!({
                 "type": "UPCOMING_CUM_DATE",
@@ -239,6 +267,7 @@ pub async fn get_overview(State(state): State<AppState>) -> impl IntoResponse {
         "macro_latest": latest_macro,
         "macro_regime": macro_regime,
         "macro_issues": issues,
+        "next_dividend_event": next_dividend_event,
         "thesis_cards": thesis_cards,
         "action_queue": action_queue
     }))
@@ -1183,4 +1212,98 @@ pub async fn get_export(State(state): State<AppState>) -> impl IntoResponse {
         "macro_benchmarks": macro_benchmarks,
         "review_events": events
     }))
+}
+
+// 23. POST /api/v1/ledger/cash (DEPOSIT, WITHDRAW, DIVIDEND directly from Card 1)
+#[derive(Deserialize)]
+pub struct CashEntryRequest {
+    pub entry_type: String,
+    pub amount_idr: f64,
+    pub ticker: Option<String>,
+    pub notes: Option<String>,
+}
+
+pub async fn post_cash_entry(
+    State(state): State<AppState>,
+    Json(req): Json<CashEntryRequest>,
+) -> impl IntoResponse {
+    if !req.amount_idr.is_finite() || req.amount_idr <= 0.0 {
+        return api_err(DataError::Validation(
+            "Nominal harus lebih besar dari 0".into(),
+        ))
+        .into_response();
+    }
+    let etype = CashEntryType::parse(&req.entry_type);
+    let signed_amount = match etype {
+        CashEntryType::Withdraw => -req.amount_idr.abs().round(),
+        _ => req.amount_idr.abs().round(),
+    };
+    let entry = CashEntry {
+        id: None,
+        entry_date: today_wib(),
+        entry_type: etype,
+        amount_idr: signed_amount,
+        ticker: req
+            .ticker
+            .map(|t| t.trim().to_uppercase())
+            .filter(|t| !t.is_empty()),
+        notes: req
+            .notes
+            .unwrap_or_else(|| format!("Catat {}", etype.as_str())),
+        created_at: Utc::now(),
+    };
+    match state.db.insert_cash_entry(&entry) {
+        Ok(id) => {
+            let (portfolio, _, _, _, _, _) = match helper_portfolio_context(&state) {
+                Ok(v) => v,
+                Err(e) => return api_err(e).into_response(),
+            };
+            (
+                StatusCode::CREATED,
+                Json(json!({ "id": id, "portfolio": portfolio })),
+            )
+                .into_response()
+        }
+        Err(e) => api_err(e).into_response(),
+    }
+}
+
+// 24. POST /api/v1/portfolio/reset-initial (Setup user's actual portfolio)
+#[derive(Deserialize)]
+pub struct InitialHoldingInput {
+    pub ticker: String,
+    pub lots: i64,
+    pub avg_price_idr: f64,
+}
+
+#[derive(Deserialize)]
+pub struct ResetPortfolioRequest {
+    pub cash_balance_idr: f64,
+    pub holdings: Vec<InitialHoldingInput>,
+}
+
+pub async fn post_reset_initial_portfolio(
+    State(state): State<AppState>,
+    Json(req): Json<ResetPortfolioRequest>,
+) -> impl IntoResponse {
+    if !req.cash_balance_idr.is_finite() || req.cash_balance_idr < 0.0 {
+        return api_err(DataError::Validation("Saldo kas RDN tidak valid".into())).into_response();
+    }
+    let tuples: Vec<(String, i64, f64)> = req
+        .holdings
+        .into_iter()
+        .map(|h| (h.ticker, h.lots, h.avg_price_idr))
+        .collect();
+    if let Err(e) = state
+        .db
+        .reset_initial_portfolio(req.cash_balance_idr, &tuples, today_wib())
+    {
+        return api_err(e).into_response();
+    }
+    match helper_portfolio_context(&state) {
+        Ok((portfolio, _, _, _, _, _)) => {
+            Json(json!({ "status": "reset_ok", "portfolio": portfolio })).into_response()
+        }
+        Err(e) => api_err(e).into_response(),
+    }
 }

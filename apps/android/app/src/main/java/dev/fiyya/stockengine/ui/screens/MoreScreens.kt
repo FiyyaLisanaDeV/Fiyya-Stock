@@ -17,40 +17,11 @@ import dev.fiyya.stockengine.ui.components.*
 import dev.fiyya.stockengine.ui.theme.StatusEmerald
 import dev.fiyya.stockengine.ui.theme.StatusRose
 
+/**
+ * First-class Tab 2: Kalender Dividen & Jadwal Korporasi
+ */
 @Composable
-fun MoreScreen(
-    vm: MainViewModel,
-    initialSubSection: Int = 0
-) {
-    var section by remember(initialSubSection) { mutableIntStateOf(initialSubSection) }
-    val tabs = listOf("Kalender", "Audit", "Diagnostics", "Pengaturan")
-
-    Column(Modifier.fillMaxSize()) {
-        // ScrollableTabRow + maxLines=1 guarantees ZERO broken words ("Diagnosti\ncs" fixed!)
-        ScrollableTabRow(
-            selectedTabIndex = section,
-            edgePadding = 16.dp,
-            containerColor = MaterialTheme.colorScheme.surface
-        ) {
-            tabs.forEachIndexed { i, title ->
-                Tab(
-                    selected = section == i,
-                    onClick = { section = i },
-                    text = { Text(title, maxLines = 1, softWrap = false) }
-                )
-            }
-        }
-        when (section) {
-            0 -> DividendCalendarSubScreen(vm)
-            1 -> AuditSubScreen(vm)
-            2 -> DiagnosticsSubScreen(vm)
-            3 -> SettingsSubScreen(vm)
-        }
-    }
-}
-
-@Composable
-private fun DividendCalendarSubScreen(vm: MainViewModel) {
+fun DividendCalendarScreen(vm: MainViewModel) {
     val state by vm.calendar.collectAsState()
     var filter by remember { mutableStateOf("DIVIDEND") }
     val filters = listOf("DIVIDEND" to "Dividen", "ALL" to "Semua", "EARNINGS" to "Rilis LK", "RUPS" to "RUPS", "MACRO_MSCI" to "Makro")
@@ -67,7 +38,7 @@ private fun DividendCalendarSubScreen(vm: MainViewModel) {
                         filter = code
                         vm.loadCalendar(if (code == "ALL") null else code)
                     },
-                    label = { Text(label, maxLines = 1) }
+                    label = { Text(label, maxLines = 1, softWrap = false) }
                 )
             }
         }
@@ -115,6 +86,41 @@ private fun DividendCalendarSubScreen(vm: MainViewModel) {
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Tab 4: Lainnya (Simulator, Audit, Diagnostics, Pengaturan)
+ */
+@Composable
+fun MoreScreen(
+    vm: MainViewModel,
+    initialSubSection: Int = 0,
+    onOpenTradeGate: (String?) -> Unit
+) {
+    var section by remember(initialSubSection) { mutableIntStateOf(initialSubSection) }
+    val tabs = listOf("Simulator", "Audit", "Diagnostics", "Pengaturan")
+
+    Column(Modifier.fillMaxSize()) {
+        ScrollableTabRow(
+            selectedTabIndex = section,
+            edgePadding = 16.dp,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            tabs.forEachIndexed { i, title ->
+                Tab(
+                    selected = section == i,
+                    onClick = { section = i },
+                    text = { Text(title, maxLines = 1, softWrap = false) }
+                )
+            }
+        }
+        when (section) {
+            0 -> TradeScreen(vm = vm, initialTicker = null)
+            1 -> AuditSubScreen(vm)
+            2 -> DiagnosticsSubScreen(vm)
+            3 -> SettingsSubScreen(vm)
         }
     }
 }
@@ -212,7 +218,6 @@ private fun SettingsSubScreen(vm: MainViewModel) {
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Account Card
         item {
             CockpitCard {
                 Text("Akun & Sesi", style = MaterialTheme.typography.titleMedium)
@@ -230,8 +235,6 @@ private fun SettingsSubScreen(vm: MainViewModel) {
                 ) { Text("Keluar (Sign Out)") }
             }
         }
-
-        // Appearance Card
         item {
             CockpitCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -243,8 +246,6 @@ private fun SettingsSubScreen(vm: MainViewModel) {
                 }
             }
         }
-
-        // Server Card
         item {
             CockpitCard {
                 Text("Koneksi Server VPS", style = MaterialTheme.typography.titleMedium)

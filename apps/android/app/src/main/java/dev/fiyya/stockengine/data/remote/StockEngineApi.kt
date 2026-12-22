@@ -64,8 +64,14 @@ interface StockEngineApi {
     @POST("api/v1/ledger/trades")
     suspend fun createTrade(@Body body: TradeRequest): JsonElement
 
+    @POST("api/v1/ledger/cash")
+    suspend fun createCashEntry(@Body body: CashEntryRequest): JsonElement
+
     @POST("api/v1/ledger/reconcile")
     suspend fun reconcileRdn(@Body body: ReconcileRequest): JsonElement
+
+    @POST("api/v1/portfolio/reset-initial")
+    suspend fun resetInitialPortfolio(@Body body: ResetPortfolioRequest): JsonElement
 
     @POST("api/v1/macro/update")
     suspend fun updateMacro(@Body body: MacroUpdateRequest): JsonElement

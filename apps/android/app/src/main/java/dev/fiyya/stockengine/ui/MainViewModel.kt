@@ -274,6 +274,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .onFailure { _toastMessage.value = "Gagal rekonsiliasi: ${it.localizedMessage}" }
     }
 
+    fun submitCashEntry(entryType: String, amountIdr: Double, ticker: String? = null, notes: String = "") =
+        viewModelScope.launch {
+            _isSubmitting.value = true
+            runCatching { api.createCashEntry(CashEntryRequest(entryType, amountIdr, ticker, notes)) }
+                .onSuccess {
+                    _toastMessage.value = "Kas RDN diperbarui ($entryType)"
+                    loadOverview()
+                    loadCalendar("DIVIDEND")
+                }
+                .onFailure { _toastMessage.value = "Gagal simpan kas: ${it.localizedMessage}" }
+            _isSubmitting.value = false
+        }
+
+    fun resetInitialPortfolio(cashBalanceIdr: Double, holdings: List<InitialHoldingInput>, onDone: () -> Unit) =
+        viewModelScope.launch {
+            _isSubmitting.value = true
+            runCatching { api.resetInitialPortfolio(ResetPortfolioRequest(cashBalanceIdr, holdings)) }
+                .onSuccess {
+                    _toastMessage.value = "Portofolio awal Anda tersimpan!"
+                    refreshAll()
+                    onDone()
+                }
+                .onFailure { _toastMessage.value = "Gagal atur portofolio: ${it.localizedMessage}" }
+            _isSubmitting.value = false
+        }
+
     fun addWatchlist(ticker: String) = viewModelScope.launch {
         runCatching { api.addWatchlist(WatchlistRequest(ticker)) }
             .onSuccess {

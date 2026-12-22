@@ -4,19 +4,22 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Assessment
-import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.fiyya.stockengine.ui.MainViewModel
 import dev.fiyya.stockengine.ui.components.StatusPill
@@ -45,9 +48,11 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StockEngineApp(vm: MainViewModel) {
+    // 4 Clear Primary Tabs: 0=Portofolio, 1=Kalender, 2=Screener, 3=Lainnya
     var selectedTab by remember { mutableIntStateOf(0) }
-    var selectedTicker by remember { mutableStateOf<String?>(null) }
-    var tradeTicker by remember { mutableStateOf<String?>(null) }
+    var detailTicker by remember { mutableStateOf<String?>(null) }
+    var tradeOverlayTicker by remember { mutableStateOf<String?>(null) }
+    var showTradeOverlay by remember { mutableStateOf(false) }
     var moreSubSection by remember { mutableIntStateOf(0) }
 
     val health by vm.health.collectAsState()
@@ -74,13 +79,13 @@ fun StockEngineApp(vm: MainViewModel) {
         else -> health.dataOrNull()?.syncMode ?: "LIVE"
     }
 
-    val showingDetail = selectedTab == 1 && selectedTicker != null
+    val inOverlay = detailTicker != null || showTradeOverlay
     val topTitle = when {
-        showingDetail -> selectedTicker ?: "Detail Emiten"
-        selectedTab == 0 -> "Stock Engine 2027"
-        selectedTab == 1 -> "Daftar Emiten"
+        showTradeOverlay -> "Catat Transaksi"
+        detailTicker != null -> detailTicker ?: "Detail Emiten"
+        selectedTab == 0 -> "Portofolio"
+        selectedTab == 1 -> "Kalender Dividen"
         selectedTab == 2 -> "Screener"
-        selectedTab == 3 -> "Trade & Alokasi"
         else -> "Lainnya"
     }
 
@@ -91,121 +96,104 @@ fun StockEngineApp(vm: MainViewModel) {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
                 navigationIcon = {
-                    if (showingDetail) {
-                        IconButton(onClick = { selectedTicker = null }) {
+                    if (inOverlay) {
+                        IconButton(onClick = {
+                            if (showTradeOverlay) showTradeOverlay = false else detailTicker = null
+                        }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
                         }
                     }
                 },
-                title = { Text(topTitle, style = MaterialTheme.typography.titleLarge, maxLines = 1) },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(topTitle, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                        if (!inOverlay && selectedTab == 0) {
+                            Spacer(Modifier.width(8.dp))
+                            StatusPill(syncChipLabel)
+                        }
+                    }
+                },
                 actions = {
                     IconButton(onClick = { vm.refreshAll() }) {
                         Icon(Icons.Default.Refresh, contentDescription = "Muat Ulang")
                     }
-                    TextButton(onClick = {
-                        moreSubSection = 2
-                        selectedTab = 4
-                    }) {
-                        StatusPill(syncChipLabel)
-                    }
                 }
             )
         },
-        floatingActionButton = {
-            if ((selectedTab == 0 || selectedTab == 1) && !health.isOffline) {
-                FloatingActionButton(
-                    onClick = {
-                        tradeTicker = selectedTicker
-                        selectedTab = 3
-                    },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "Transaksi")
-                }
-            }
-        },
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                NavigationBarItem(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.Default.Home, contentDescription = "Beranda") },
-                    label = { Text("Beranda", maxLines = 1) }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Default.Assessment, contentDescription = "Emiten") },
-                    label = { Text("Emiten", maxLines = 1) }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    icon = { Icon(Icons.Default.Search, contentDescription = "Screener") },
-                    label = { Text("Screener", maxLines = 1) }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 3,
-                    onClick = { selectedTab = 3 },
-                    icon = { Icon(Icons.Default.SwapHoriz, contentDescription = "Trade") },
-                    label = { Text("Trade", maxLines = 1) }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 4,
-                    onClick = { selectedTab = 4 },
-                    icon = { Icon(Icons.Default.MoreHoriz, contentDescription = "Lainnya") },
-                    label = { Text("Lainnya", maxLines = 1) }
-                )
+            if (!inOverlay) {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                    NavigationBarItem(
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 },
+                        icon = { Icon(Icons.Default.PieChart, contentDescription = "Portofolio") },
+                        label = { Text("Portofolio", maxLines = 1) }
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 1,
+                        onClick = {
+                            selectedTab = 1
+                            vm.loadCalendar("DIVIDEND")
+                        },
+                        icon = { Icon(Icons.Default.CalendarMonth, contentDescription = "Kalender") },
+                        label = { Text("Kalender", maxLines = 1) }
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 2,
+                        onClick = { selectedTab = 2 },
+                        icon = { Icon(Icons.Default.FilterList, contentDescription = "Screener") },
+                        label = { Text("Screener", maxLines = 1) }
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 3,
+                        onClick = { selectedTab = 3 },
+                        icon = { Icon(Icons.Default.MoreHoriz, contentDescription = "Lainnya") },
+                        label = { Text("Lainnya", maxLines = 1) }
+                    )
+                }
             }
         }
     ) { padding ->
         Box(Modifier.padding(padding)) {
-            when (selectedTab) {
-                0 -> HomeScreen(
+            when {
+                showTradeOverlay -> TradeScreen(vm = vm, initialTicker = tradeOverlayTicker)
+                detailTicker != null -> EmitenDetailScreen(
+                    ticker = detailTicker!!,
                     vm = vm,
-                    onOpenEmiten = { t ->
-                        selectedTicker = t
-                        selectedTab = 1
+                    onTradeTicker = { t ->
+                        tradeOverlayTicker = t
+                        showTradeOverlay = true
+                    }
+                )
+                selectedTab == 0 -> HomeScreen(
+                    vm = vm,
+                    onOpenEmiten = { t -> detailTicker = t },
+                    onOpenTradeGate = { t ->
+                        tradeOverlayTicker = t
+                        showTradeOverlay = true
                     },
-                    onOpenTrade = { t ->
-                        tradeTicker = t
+                    onOpenSimulator = {
+                        moreSubSection = 0
                         selectedTab = 3
                     },
                     onOpenDividendCalendar = {
-                        moreSubSection = 0
-                        vm.loadCalendar("DIVIDEND")
-                        selectedTab = 4
-                    },
-                    onOpenAudit = {
-                        moreSubSection = 1
-                        selectedTab = 4
-                    }
-                )
-                1 -> {
-                    val t = selectedTicker
-                    if (t == null) {
-                        EmitenListScreen(vm = vm, onSelectTicker = { selectedTicker = it })
-                    } else {
-                        EmitenDetailScreen(
-                            ticker = t,
-                            vm = vm,
-                            onTradeTicker = { ticker ->
-                                tradeTicker = ticker
-                                selectedTab = 3
-                            }
-                        )
-                    }
-                }
-                2 -> ScreenerScreen(
-                    vm = vm,
-                    onOpenDetail = { t ->
-                        selectedTicker = t
                         selectedTab = 1
+                        vm.loadCalendar("DIVIDEND")
                     }
                 )
-                3 -> TradeScreen(vm = vm, initialTicker = tradeTicker)
-                4 -> MoreScreen(vm = vm, initialSubSection = moreSubSection)
+                selectedTab == 1 -> DividendCalendarScreen(vm = vm)
+                selectedTab == 2 -> ScreenerScreen(
+                    vm = vm,
+                    onOpenDetail = { t -> detailTicker = t }
+                )
+                else -> MoreScreen(
+                    vm = vm,
+                    initialSubSection = moreSubSection,
+                    onOpenTradeGate = { t ->
+                        tradeOverlayTicker = t
+                        showTradeOverlay = true
+                    }
+                )
             }
         }
     }

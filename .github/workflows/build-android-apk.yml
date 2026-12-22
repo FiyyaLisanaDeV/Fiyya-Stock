@@ -68,5 +68,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ github.event.release.tag_name || inputs.release_tag }}"
-          echo "Uploading APK to release: ${TAG}"
-          gh release upload "${TAG}" stock-engine-v4.0.0-android.apk --clobber
+          OUT_APK="stock-engine-${TAG}-android.apk"
+          cp stock-engine-v4.0.0-android.apk "${OUT_APK}"
+          echo "Uploading ${OUT_APK} to release: ${TAG}"
+          gh release upload "${TAG}" "${OUT_APK}" --clobber
