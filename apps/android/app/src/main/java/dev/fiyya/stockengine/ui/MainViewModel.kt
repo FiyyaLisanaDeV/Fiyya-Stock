@@ -23,6 +23,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _darkTheme = MutableStateFlow(config.darkTheme)
     val darkTheme: StateFlow<Boolean> = _darkTheme.asStateFlow()
 
+    private val _signedInEmail = MutableStateFlow(config.signedInEmail)
+    val signedInEmail: StateFlow<String?> = _signedInEmail.asStateFlow()
+
     private val _health = MutableStateFlow<UiDataState<HealthResponse>>(UiDataState.Loading)
     val health: StateFlow<UiDataState<HealthResponse>> = _health.asStateFlow()
 
@@ -68,13 +71,44 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _toastMessage.value = null
     }
 
-    fun saveSettings(url: String, token: String, dark: Boolean) {
+    fun saveSettings(url: String, token: String, dark: Boolean, googleWebClientId: String = config.googleWebClientId) {
         config.baseUrl = url
         config.bearerToken = token
         config.darkTheme = dark
+        config.googleWebClientId = googleWebClientId
         _darkTheme.value = dark
         api = ApiClientFactory.create(config)
         refreshAll()
+    }
+
+    fun loginWithGoogleIdToken(url: String, googleWebClientId: String, idToken: String, onResult: (String) -> Unit) =
+        viewModelScope.launch {
+            config.baseUrl = url
+            config.googleWebClientId = googleWebClientId
+            api = ApiClientFactory.create(config)
+            runCatching { api.loginWithGoogle(GoogleLoginRequest(idToken)) }
+                .onSuccess { resp ->
+                    config.bearerToken = resp.accessToken
+                    config.signedInEmail = resp.email
+                    _signedInEmail.value = resp.email
+                    api = ApiClientFactory.create(config)
+                    val msg = "Login Google SSO berhasil: ${resp.email}"
+                    _toastMessage.value = msg
+                    onResult(msg)
+                    refreshAll()
+                }
+                .onFailure { e ->
+                    val msg = "Login Google gagal: ${e.localizedMessage}"
+                    _toastMessage.value = msg
+                    onResult(msg)
+                }
+        }
+
+    fun signOut() {
+        config.clearSession()
+        _signedInEmail.value = null
+        api = ApiClientFactory.create(config)
+        _toastMessage.value = "Berhasil keluar dari sesi."
     }
 
     fun refreshAll() {

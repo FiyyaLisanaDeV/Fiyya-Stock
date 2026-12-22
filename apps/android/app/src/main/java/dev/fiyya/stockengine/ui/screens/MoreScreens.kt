@@ -12,6 +12,7 @@ import dev.fiyya.stockengine.data.repository.UiDataState
 import dev.fiyya.stockengine.ui.MainViewModel
 import dev.fiyya.stockengine.ui.components.*
 import dev.fiyya.stockengine.ui.theme.StatusEmerald
+import kotlinx.coroutines.launch
 
 @Composable
 fun MoreScreen(
@@ -167,28 +168,100 @@ private fun DiagnosticsSubScreen(vm: MainViewModel) {
 
 @Composable
 private fun SettingsSubScreen(vm: MainViewModel) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val signedInEmail by vm.signedInEmail.collectAsState()
+
     var url by remember { mutableStateOf(vm.config.baseUrl) }
+    var googleClientId by remember { mutableStateOf(vm.config.googleWebClientId) }
     var token by remember { mutableStateOf(vm.config.bearerToken) }
     var dark by remember { mutableStateOf(vm.config.darkTheme) }
     var testResult by remember { mutableStateOf<String?>(null) }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Pengaturan Server & Keamanan", style = MaterialTheme.typography.titleMedium)
-        OutlinedTextField(url, { url = it }, label = { Text("URL Server VPS") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(token, { token = it }, label = { Text("Bearer Token (Android Keystore)") }, modifier = Modifier.fillMaxWidth())
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Mode Gelap (Dark Theme)")
-            Switch(checked = dark, onCheckedChange = { dark = it })
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Text("Pengaturan Server & Google SSO", style = MaterialTheme.typography.titleMedium)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { vm.saveSettings(url, token, dark) }) { Text("Simpan") }
-            OutlinedButton(onClick = {
-                vm.testConnection(url, token) { testResult = it }
-            }) { Text("Tes Koneksi") }
-        }
-        testResult?.let {
+        item {
             Card(Modifier.fillMaxWidth()) {
-                Text(it, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Login Google SSO (Single-User)", style = MaterialTheme.typography.titleSmall)
+                    if (signedInEmail != null) {
+                        StatusPill("Masuk sebagai $signedInEmail", StatusEmerald)
+                        OutlinedButton(onClick = {
+                            vm.signOut()
+                            token = ""
+                            testResult = "Sesi Google SSO dihapus."
+                        }) { Text("Keluar (Sign Out)") }
+                    } else {
+                        OutlinedTextField(
+                            value = googleClientId,
+                            onValueChange = { googleClientId = it },
+                            label = { Text("Google Web Client ID (.apps.googleusercontent.com)") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Button(
+                            onClick = {
+                                if (googleClientId.isBlank()) {
+                                    testResult = "Isi Google Web Client ID terlebih dahulu."
+                                    return@Button
+                                }
+                                scope.launch {
+                                    runCatching {
+                                        val credManager = androidx.credentials.CredentialManager.create(context)
+                                        val googleIdOption = com.google.android.libraries.identity.googleid.GetGoogleIdOption.Builder()
+                                            .setFilterByAuthorizedAccounts(false)
+                                            .setServerClientId(googleClientId.trim())
+                                            .build()
+                                        val request = androidx.credentials.GetCredentialRequest.Builder()
+                                            .addCredentialOption(googleIdOption)
+                                            .build()
+                                        val result = credManager.getCredential(context, request)
+                                        val googleCred = com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.createFrom(result.credential.data)
+                                        vm.loginWithGoogleIdToken(url, googleClientId, googleCred.idToken) { msg ->
+                                            testResult = msg
+                                            token = vm.config.bearerToken
+                                        }
+                                    }.onFailure { e ->
+                                        testResult = "Google Sign-In dibatalkan/gagal: ${e.localizedMessage}"
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Masuk dengan Google") }
+                    }
+                }
+            }
+        }
+        item {
+            OutlinedTextField(url, { url = it }, label = { Text("URL Server VPS") }, modifier = Modifier.fillMaxWidth())
+        }
+        item {
+            OutlinedTextField(token, { token = it }, label = { Text("Bearer Token / Session JWT (Keystore)") }, modifier = Modifier.fillMaxWidth())
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Mode Gelap (Dark Theme)")
+                Switch(checked = dark, onCheckedChange = { dark = it })
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { vm.saveSettings(url, token, dark, googleClientId) }) { Text("Simpan") }
+                OutlinedButton(onClick = {
+                    vm.testConnection(url, token) { testResult = it }
+                }) { Text("Tes Koneksi") }
+            }
+        }
+        testResult?.let { msg ->
+            item {
+                Card(Modifier.fillMaxWidth()) {
+                    Text(msg, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
     }

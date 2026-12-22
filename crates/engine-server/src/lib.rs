@@ -10,11 +10,14 @@ use axum::{
 };
 use tower_http::trace::TraceLayer;
 
-use crate::auth::require_bearer_auth;
+use crate::auth::{get_auth_me, post_google_login, require_bearer_auth};
 use crate::state::AppState;
 
 pub fn build_router(state: AppState) -> Router {
-    let api_v1 = Router::new()
+    let public_auth = Router::new().route("/auth/google", post(post_google_login));
+
+    let protected_api = Router::new()
+        .route("/auth/me", get(get_auth_me))
         .route("/health", get(routes::get_health))
         .route("/overview", get(routes::get_overview))
         .route("/emitens", get(routes::list_emitens))
@@ -43,7 +46,7 @@ pub fn build_router(state: AppState) -> Router {
         ));
 
     Router::new()
-        .nest("/api/v1", api_v1)
+        .nest("/api/v1", public_auth.merge(protected_api))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
@@ -61,7 +64,7 @@ mod tests {
     use engine_data::seed::seed_pilot_data;
     use tower::ServiceExt;
 
-    use crate::{build_router, state::AppState};
+    use crate::{auth::issue_session_jwt, build_router, state::AppState};
 
     fn test_app() -> axum::Router {
         let db = Database::open_in_memory().unwrap();
@@ -69,7 +72,14 @@ mod tests {
         let fixtures = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/fixtures/idx");
         let sidecar = IdxSidecarClient::new("idx".into(), fixtures, true).without_jitter();
-        let state = AppState::new(db, sidecar, "secret-test-token".into());
+        let state = AppState::with_sso(
+            db,
+            sidecar,
+            "secret-test-token".into(),
+            "jwt-secret-key".into(),
+            Some("test-google-client-id.apps.googleusercontent.com".into()),
+            vec!["mulyadymustamin@gmail.com".into()],
+        );
         build_router(state)
     }
 
@@ -90,8 +100,9 @@ mod tests {
             .unwrap();
         assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
 
-        // Valid token => 200 on health, overview, screener (bluechip fortress), calendar (dividend)
+        // Valid static token => 200 on core endpoints
         for uri in [
+            "/api/v1/auth/me",
             "/api/v1/health",
             "/api/v1/overview",
             "/api/v1/emitens/BMRI",
@@ -113,5 +124,65 @@ mod tests {
                 .unwrap();
             assert_eq!(ok.status(), StatusCode::OK, "failed on {uri}");
         }
+    }
+
+    #[tokio::test]
+    async fn google_sso_session_jwt_enforces_email_allowlist() {
+        let app = test_app();
+
+        // Allowed email JWT => 200 OK
+        let allowed_jwt = issue_session_jwt(
+            "mulyadymustamin@gmail.com",
+            Some("Mulyady".into()),
+            "jwt-secret-key",
+        )
+        .unwrap();
+        let ok = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/auth/me")
+                    .header("Authorization", format!("Bearer {allowed_jwt}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(ok.status(), StatusCode::OK);
+
+        // Disallowed email JWT => 401 Unauthorized
+        let other_jwt = issue_session_jwt(
+            "stranger@gmail.com",
+            Some("Stranger".into()),
+            "jwt-secret-key",
+        )
+        .unwrap();
+        let denied = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/auth/me")
+                    .header("Authorization", format!("Bearer {other_jwt}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(denied.status(), StatusCode::UNAUTHORIZED);
+
+        // Invalid Google ID Token sent to /api/v1/auth/google => 401
+        let bad_google = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/auth/google")
+                    .header("Content-Type", "application/json")
+                    .body(Body::from(r#"{"id_token":"not-a-valid-jwt"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(bad_google.status(), StatusCode::UNAUTHORIZED);
     }
 }

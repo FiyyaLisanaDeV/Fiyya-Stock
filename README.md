@@ -49,6 +49,8 @@ Seluruh endpoint mewajibkan header `Authorization: Bearer <API_TOKEN>` (tanpa to
 
 | Endpoint | Fungsi |
 | :--- | :--- |
+| `POST /api/v1/auth/google` | Login **Google SSO** (verifikasi Google ID Token JWKS RS256 + allowlist email → terbitkan Session JWT 30 hari) |
+| `GET /api/v1/auth/me` | Info identitas sesi aktif (`google_sso_jwt` atau `static_bearer`) |
 | `GET /api/v1/health` | Status SQLite WAL (17 tabel), biner `idx`, mode `LIVE/STALE/MOCK`, log sync terakhir |
 | `GET /api/v1/overview` | KPI portofolio, Strip Makro 10Y, kartu kesehatan tesis, dan *Action Queue* |
 | `GET /api/v1/emitens` | Daftar & pencarian emiten |
