@@ -1,8 +1,11 @@
 package dev.fiyya.stockengine.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -12,7 +15,7 @@ import dev.fiyya.stockengine.data.repository.UiDataState
 import dev.fiyya.stockengine.ui.MainViewModel
 import dev.fiyya.stockengine.ui.components.*
 import dev.fiyya.stockengine.ui.theme.StatusEmerald
-import kotlinx.coroutines.launch
+import dev.fiyya.stockengine.ui.theme.StatusRose
 
 @Composable
 fun MoreScreen(
@@ -23,9 +26,18 @@ fun MoreScreen(
     val tabs = listOf("Kalender", "Audit", "Diagnostics", "Pengaturan")
 
     Column(Modifier.fillMaxSize()) {
-        TabRow(selectedTabIndex = section) {
+        // ScrollableTabRow + maxLines=1 guarantees ZERO broken words ("Diagnosti\ncs" fixed!)
+        ScrollableTabRow(
+            selectedTabIndex = section,
+            edgePadding = 16.dp,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
             tabs.forEachIndexed { i, title ->
-                Tab(selected = section == i, onClick = { section = i }, text = { Text(title) })
+                Tab(
+                    selected = section == i,
+                    onClick = { section = i },
+                    text = { Text(title, maxLines = 1, softWrap = false) }
+                )
             }
         }
         when (section) {
@@ -43,9 +55,11 @@ private fun DividendCalendarSubScreen(vm: MainViewModel) {
     var filter by remember { mutableStateOf("DIVIDEND") }
     val filters = listOf("DIVIDEND" to "Dividen", "ALL" to "Semua", "EARNINGS" to "Rilis LK", "RUPS" to "RUPS", "MACRO_MSCI" to "Makro")
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Monitoring Kalender Dividen & Event", style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             filters.forEach { (code, label) ->
                 FilterChip(
                     selected = filter == code,
@@ -53,7 +67,7 @@ private fun DividendCalendarSubScreen(vm: MainViewModel) {
                         filter = code
                         vm.loadCalendar(if (code == "ALL") null else code)
                     },
-                    label = { Text(label) }
+                    label = { Text(label, maxLines = 1) }
                 )
             }
         }
@@ -61,16 +75,13 @@ private fun DividendCalendarSubScreen(vm: MainViewModel) {
             is UiDataState.Loading -> SkeletonBlock(100)
             is UiDataState.OfflineEmpty -> ErrorRetryCard(s.message, onRetry = { vm.loadCalendar(filter) })
             is UiDataState.Error -> ErrorRetryCard(s.message, onRetry = { vm.loadCalendar(filter) })
-            is UiDataState.Unauthorized -> ErrorRetryCard("401 Unauthorized", onRetry = { vm.loadCalendar(filter) })
+            is UiDataState.Unauthorized -> SkeletonBlock(100)
             is UiDataState.Online, is UiDataState.OfflineStale -> {
                 val itemsList = s.dataOrNull()?.items.orEmpty()
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(itemsList) { ev ->
-                        Card(Modifier.fillMaxWidth()) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                        CockpitCard {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(
                                     checked = ev.isCompleted,
                                     onCheckedChange = { checked ->
@@ -78,19 +89,25 @@ private fun DividendCalendarSubScreen(vm: MainViewModel) {
                                     },
                                     enabled = !s.isOffline
                                 )
-                                Column(Modifier.weight(1f)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(ev.eventDate, style = MaterialTheme.typography.labelMedium)
-                                        val hLabel = if (ev.daysUntil >= 0) "H-${ev.daysUntil}" else "Lewat"
-                                        StatusPill(hLabel)
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(ev.eventDate, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        val hLabel = if (ev.daysUntil >= 0) "H-${ev.daysUntil}" else "Selesai"
+                                        StatusPill(hLabel, if (ev.daysUntil in 0..14) StatusEmerald else statusColor("WATCH"))
                                     }
                                     Text(ev.title, style = MaterialTheme.typography.bodyMedium)
                                     ev.estDividendPayoutIdr?.let { est ->
-                                        Text(
-                                            "Estimasi Diterima (${ev.ownedLots} lot): ${formatIdr(est)}",
-                                            color = StatusEmerald,
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
+                                        Surface(
+                                            color = StatusEmerald.copy(alpha = 0.12f),
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) {
+                                            Text(
+                                                "Estimasi Diterima (${ev.ownedLots} lot): ${formatIdr(est)}",
+                                                color = StatusEmerald,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -105,15 +122,30 @@ private fun DividendCalendarSubScreen(vm: MainViewModel) {
 @Composable
 private fun AuditSubScreen(vm: MainViewModel) {
     val state by vm.audit.collectAsState()
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Audit Skor Perilaku (2026 vs 2027)", style = MaterialTheme.typography.titleMedium)
-        val a = state.dataOrNull()?.summary
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Baseline 2026 — Beli: ${a?.baseline2026BuyScore ?: 78}/100 | Jual: ${a?.baseline2026SellScore ?: 51}/100")
-                Text("Target 2027 — Skor Jual >= ${a?.target2027SellScore ?: 75}/100", color = StatusEmerald)
-                Text("Rata-rata 2027 — Beli: ${formatOptNum(a?.currentAvgBuyScore)} | Jual: ${formatOptNum(a?.currentAvgSellScore)}")
-                Text("Total Transaksi: ${a?.totalBuyTrades ?: 0} Beli, ${a?.totalSellTrades ?: 0} Jual • Override: ${a?.overrideCount ?: 0}")
+    val a = state.dataOrNull()?.summary
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            CockpitCard {
+                Text("Perbandingan Skor Disiplin (2026 vs 2027)", style = MaterialTheme.typography.titleMedium)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    MetricCell("Baseline Beli 2026", "${a?.baseline2026BuyScore ?: 78}/100", Modifier.weight(1f))
+                    MetricCell("Baseline Jual 2026", "${a?.baseline2026SellScore ?: 51}/100", Modifier.weight(1f), valueColor = StatusRose)
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    MetricCell("Rata-rata Beli 2027", formatOptNum(a?.currentAvgBuyScore), Modifier.weight(1f), valueColor = StatusEmerald)
+                    MetricCell("Rata-rata Jual 2027", formatOptNum(a?.currentAvgSellScore), Modifier.weight(1f))
+                }
+                Text(
+                    "Target 2027: Skor Jual ≥ ${a?.target2027SellScore ?: 75}/100 • Total Transaksi: ${a?.totalBuyTrades ?: 0} Beli, ${a?.totalSellTrades ?: 0} Jual • Override: ${a?.overrideCount ?: 0}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
@@ -127,38 +159,40 @@ private fun DiagnosticsSubScreen(vm: MainViewModel) {
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Diagnostics & Anti-Halusinasi", style = MaterialTheme.typography.titleMedium)
-                StatusPill(h?.syncMode ?: "OFFLINE")
-            }
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { vm.loadHealth() }) { Text("Refresh Health") }
-                Button(
-                    onClick = { vm.triggerManualSync("ALL") },
-                    enabled = !state.isOffline
-                ) { Text("Sync Manual") }
-            }
-        }
-        item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("SQLite: ${h?.sqlite?.journalMode?.uppercase() ?: "—"} (${h?.sqlite?.tableCount ?: 0} tabel)")
-                    Text("Sidecar idx: ${h?.sidecar?.version ?: "tidak terdeteksi"} (mock=${h?.sidecar?.mockMode ?: false})")
-                    Text("Last Sync: ${h?.lastSyncAt ?: "belum ada"} (exit=${h?.lastExitCode ?: "—"})")
+            CockpitCard {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Status Mesin Server", style = MaterialTheme.typography.titleMedium)
+                    StatusPill(h?.syncMode ?: "OFFLINE")
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    MetricCell("SQLite", "${h?.sqlite?.journalMode?.uppercase() ?: "—"} (${h?.sqlite?.tableCount ?: 0} tabel)", Modifier.weight(1f))
+                    MetricCell("Sidecar idx", h?.sidecar?.version ?: "—", Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { vm.loadHealth() }, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) {
+                        Text("Refresh", maxLines = 1)
+                    }
+                    Button(
+                        onClick = { vm.triggerManualSync("ALL") },
+                        enabled = !state.isOffline,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Sync Manual", maxLines = 1) }
                 }
             }
         }
         h?.recentSyncLogs?.let { logs ->
             items(logs) { log ->
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(10.dp)) {
-                        Text("${log.tier} • ${log.ticker ?: "-"} • ${log.status} (exit ${log.exitCode ?: "-"})")
-                        if (log.message.isNotBlank()) Text(log.message, style = MaterialTheme.typography.bodySmall)
+                CockpitCard {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("${log.tier} • ${log.ticker ?: "-"}", style = MaterialTheme.typography.titleSmall)
+                        StatusPill("${log.status} (${log.exitCode ?: "-"})")
+                    }
+                    if (log.message.isNotBlank()) {
+                        Text(log.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -168,99 +202,74 @@ private fun DiagnosticsSubScreen(vm: MainViewModel) {
 
 @Composable
 private fun SettingsSubScreen(vm: MainViewModel) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
-    val signedInEmail by vm.signedInEmail.collectAsState()
-
+    val username by vm.signedInUsername.collectAsState()
+    val dark by vm.darkTheme.collectAsState()
     var url by remember { mutableStateOf(vm.config.baseUrl) }
-    var googleClientId by remember { mutableStateOf(vm.config.googleWebClientId) }
-    var token by remember { mutableStateOf(vm.config.bearerToken) }
-    var dark by remember { mutableStateOf(vm.config.darkTheme) }
-    var testResult by remember { mutableStateOf<String?>(null) }
+    var pingResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
 
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Account Card
         item {
-            Text("Pengaturan Server & Google SSO", style = MaterialTheme.typography.titleMedium)
-        }
-        item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Login Google SSO (Single-User)", style = MaterialTheme.typography.titleSmall)
-                    if (signedInEmail != null) {
-                        StatusPill("Masuk sebagai $signedInEmail", StatusEmerald)
-                        OutlinedButton(onClick = {
-                            vm.signOut()
-                            token = ""
-                            testResult = "Sesi Google SSO dihapus."
-                        }) { Text("Keluar (Sign Out)") }
-                    } else {
-                        OutlinedTextField(
-                            value = googleClientId,
-                            onValueChange = { googleClientId = it },
-                            label = { Text("Google Web Client ID (.apps.googleusercontent.com)") },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Button(
-                            onClick = {
-                                if (googleClientId.isBlank()) {
-                                    testResult = "Isi Google Web Client ID terlebih dahulu."
-                                    return@Button
-                                }
-                                scope.launch {
-                                    runCatching {
-                                        val credManager = androidx.credentials.CredentialManager.create(context)
-                                        val googleIdOption = com.google.android.libraries.identity.googleid.GetGoogleIdOption.Builder()
-                                            .setFilterByAuthorizedAccounts(false)
-                                            .setServerClientId(googleClientId.trim())
-                                            .build()
-                                        val request = androidx.credentials.GetCredentialRequest.Builder()
-                                            .addCredentialOption(googleIdOption)
-                                            .build()
-                                        val result = credManager.getCredential(context, request)
-                                        val googleCred = com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.createFrom(result.credential.data)
-                                        vm.loginWithGoogleIdToken(url, googleClientId, googleCred.idToken) { msg ->
-                                            testResult = msg
-                                            token = vm.config.bearerToken
-                                        }
-                                    }.onFailure { e ->
-                                        testResult = "Google Sign-In dibatalkan/gagal: ${e.localizedMessage}"
-                                    }
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Masuk dengan Google") }
+            CockpitCard {
+                Text("Akun & Sesi", style = MaterialTheme.typography.titleMedium)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column {
+                        Text(username ?: "fiyya", style = MaterialTheme.typography.titleSmall)
+                        Text("Sesi JWT terenkripsi di Android Keystore", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    StatusPill("AKTIF", StatusEmerald)
+                }
+                OutlinedButton(
+                    onClick = { vm.signOut("Anda telah keluar.") },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Keluar (Sign Out)") }
+            }
+        }
+
+        // Appearance Card
+        item {
+            CockpitCard {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column {
+                        Text("Mode Gelap", style = MaterialTheme.typography.titleSmall)
+                        Text("Tampilan gelap nyaman di malam hari", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = dark, onCheckedChange = { vm.setDarkTheme(it) })
                 }
             }
         }
+
+        // Server Card
         item {
-            OutlinedTextField(url, { url = it }, label = { Text("URL Server VPS") }, modifier = Modifier.fillMaxWidth())
-        }
-        item {
-            OutlinedTextField(token, { token = it }, label = { Text("Bearer Token / Session JWT (Keystore)") }, modifier = Modifier.fillMaxWidth())
-        }
-        item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Mode Gelap (Dark Theme)")
-                Switch(checked = dark, onCheckedChange = { dark = it })
-            }
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { vm.saveSettings(url, token, dark, googleClientId) }) { Text("Simpan") }
-                OutlinedButton(onClick = {
-                    vm.testConnection(url, token) { testResult = it }
-                }) { Text("Tes Koneksi") }
-            }
-        }
-        testResult?.let { msg ->
-            item {
-                Card(Modifier.fillMaxWidth()) {
-                    Text(msg, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+            CockpitCard {
+                Text("Koneksi Server VPS", style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text("URL Server") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { vm.updateServerUrl(url) },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Simpan") }
+                    OutlinedButton(
+                        onClick = { vm.pingServer(url) { ok, msg -> pingResult = ok to msg } },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Cek Server") }
+                }
+                pingResult?.let { (ok, msg) ->
+                    Text(msg, color = if (ok) StatusEmerald else StatusRose, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

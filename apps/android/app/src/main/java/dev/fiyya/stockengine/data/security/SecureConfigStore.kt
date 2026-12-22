@@ -24,7 +24,8 @@ class SecureConfigStore(context: Context) {
     var baseUrl: String
         get() = prefs.getString(KEY_BASE_URL, DEFAULT_BASE_URL) ?: DEFAULT_BASE_URL
         set(value) {
-            val normalized = value.trim().let { if (it.endsWith("/")) it else "$it/" }
+            val trimmed = value.trim().ifEmpty { DEFAULT_BASE_URL }
+            val normalized = if (trimmed.endsWith("/")) trimmed else "$trimmed/"
             prefs.edit().putString(KEY_BASE_URL, normalized).apply()
         }
 
@@ -34,43 +35,37 @@ class SecureConfigStore(context: Context) {
             prefs.edit().putString(KEY_TOKEN, value.trim()).apply()
         }
 
+    var signedInUsername: String?
+        get() = prefs.getString(KEY_USERNAME, null)
+        set(value) {
+            if (value.isNullOrBlank()) {
+                prefs.edit().remove(KEY_USERNAME).apply()
+            } else {
+                prefs.edit().putString(KEY_USERNAME, value.trim()).apply()
+            }
+        }
+
     var darkTheme: Boolean
         get() = prefs.getBoolean(KEY_DARK_THEME, false)
         set(value) {
             prefs.edit().putBoolean(KEY_DARK_THEME, value).apply()
         }
 
-    var googleWebClientId: String
-        get() = prefs.getString(KEY_GOOGLE_CLIENT_ID, DEFAULT_GOOGLE_WEB_CLIENT_ID) ?: DEFAULT_GOOGLE_WEB_CLIENT_ID
-        set(value) {
-            prefs.edit().putString(KEY_GOOGLE_CLIENT_ID, value.trim()).apply()
-        }
-
-    var signedInEmail: String?
-        get() = prefs.getString(KEY_SIGNED_IN_EMAIL, null)
-        set(value) {
-            if (value.isNullOrBlank()) {
-                prefs.edit().remove(KEY_SIGNED_IN_EMAIL).apply()
-            } else {
-                prefs.edit().putString(KEY_SIGNED_IN_EMAIL, value.trim()).apply()
-            }
-        }
+    val isLoggedIn: Boolean
+        get() = bearerToken.isNotBlank()
 
     fun clearSession() {
         prefs.edit()
             .remove(KEY_TOKEN)
-            .remove(KEY_SIGNED_IN_EMAIL)
+            .remove(KEY_USERNAME)
             .apply()
     }
 
     companion object {
         const val DEFAULT_BASE_URL = "http://43.173.32.238:8080/"
-        const val DEFAULT_GOOGLE_WEB_CLIENT_ID =
-            "1020410219661-g67drtiscd8oce53i6rqrjc3fr2avde3.apps.googleusercontent.com"
         private const val KEY_BASE_URL = "base_url"
         private const val KEY_TOKEN = "bearer_token"
+        private const val KEY_USERNAME = "signed_in_username"
         private const val KEY_DARK_THEME = "dark_theme"
-        private const val KEY_GOOGLE_CLIENT_ID = "google_web_client_id"
-        private const val KEY_SIGNED_IN_EMAIL = "signed_in_email"
     }
 }

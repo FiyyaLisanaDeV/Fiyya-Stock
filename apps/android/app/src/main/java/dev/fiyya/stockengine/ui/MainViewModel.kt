@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import retrofit2.HttpException
 import java.util.UUID
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -23,8 +24,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _darkTheme = MutableStateFlow(config.darkTheme)
     val darkTheme: StateFlow<Boolean> = _darkTheme.asStateFlow()
 
-    private val _signedInEmail = MutableStateFlow(config.signedInEmail)
-    val signedInEmail: StateFlow<String?> = _signedInEmail.asStateFlow()
+    private val _isLoggedIn = MutableStateFlow(config.isLoggedIn)
+    val isLoggedIn: StateFlow<Boolean> = _isLoggedIn.asStateFlow()
+
+    private val _signedInUsername = MutableStateFlow(config.signedInUsername)
+    val signedInUsername: StateFlow<String?> = _signedInUsername.asStateFlow()
 
     private val _health = MutableStateFlow<UiDataState<HealthResponse>>(UiDataState.Loading)
     val health: StateFlow<UiDataState<HealthResponse>> = _health.asStateFlow()
@@ -59,7 +63,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _isSubmitting = MutableStateFlow(false)
     val isSubmitting: StateFlow<Boolean> = _isSubmitting.asStateFlow()
 
-    // Persistent client_request_id per Trade Gate session (prevents double-submit on retry — UAT-H3)
     var pendingTradeRequestId: String = UUID.randomUUID().toString()
         private set
 
@@ -71,47 +74,76 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _toastMessage.value = null
     }
 
-    fun saveSettings(url: String, token: String, dark: Boolean, googleWebClientId: String = config.googleWebClientId) {
-        config.baseUrl = url
-        config.bearerToken = token
+    fun setDarkTheme(dark: Boolean) {
         config.darkTheme = dark
-        config.googleWebClientId = googleWebClientId
         _darkTheme.value = dark
-        api = ApiClientFactory.create(config)
-        refreshAll()
     }
 
-    fun loginWithGoogleIdToken(url: String, googleWebClientId: String, idToken: String, onResult: (String) -> Unit) =
-        viewModelScope.launch {
-            config.baseUrl = url
-            config.googleWebClientId = googleWebClientId
-            api = ApiClientFactory.create(config)
-            runCatching { api.loginWithGoogle(GoogleLoginRequest(idToken)) }
-                .onSuccess { resp ->
-                    config.bearerToken = resp.accessToken
-                    config.signedInEmail = resp.email
-                    _signedInEmail.value = resp.email
-                    api = ApiClientFactory.create(config)
-                    val msg = "Login Google SSO berhasil: ${resp.email}"
-                    _toastMessage.value = msg
-                    onResult(msg)
-                    refreshAll()
-                }
-                .onFailure { e ->
-                    val msg = "Login Google gagal: ${e.localizedMessage}"
-                    _toastMessage.value = msg
-                    onResult(msg)
-                }
-        }
-
-    fun signOut() {
-        config.clearSession()
-        _signedInEmail.value = null
+    fun updateServerUrl(url: String) {
+        config.baseUrl = url
         api = ApiClientFactory.create(config)
-        _toastMessage.value = "Berhasil keluar dari sesi."
+        _toastMessage.value = "URL server diperbarui"
+    }
+
+    fun pingServer(url: String, onResult: (Boolean, String) -> Unit) = viewModelScope.launch {
+        config.baseUrl = url
+        api = ApiClientFactory.create(config)
+        runCatching { api.ping() }
+            .onSuccess { p -> onResult(true, "Server aktif (v${p.version})") }
+            .onFailure { e -> onResult(false, "Tidak dapat menjangkau server: ${e.localizedMessage}") }
+    }
+
+    fun loginWithPassword(
+        url: String,
+        username: String,
+        password: String,
+        onError: (String) -> Unit
+    ) = viewModelScope.launch {
+        if (username.isBlank() || password.isBlank()) {
+            onError("Username dan password wajib diisi.")
+            return@launch
+        }
+        _isSubmitting.value = true
+        config.baseUrl = url
+        api = ApiClientFactory.create(config)
+        runCatching { api.loginWithPassword(PasswordLoginRequest(username.trim(), password)) }
+            .onSuccess { resp ->
+                config.bearerToken = resp.accessToken
+                config.signedInUsername = resp.username.ifBlank { username.trim() }
+                api = ApiClientFactory.create(config)
+                _signedInUsername.value = config.signedInUsername
+                _isLoggedIn.value = true
+                _toastMessage.value = "Selamat datang, ${config.signedInUsername}"
+                refreshAll()
+            }
+            .onFailure { e ->
+                val msg = if (e is HttpException && e.code() == 401) {
+                    "Username atau password salah."
+                } else {
+                    "Gagal terhubung ke server: ${e.localizedMessage}"
+                }
+                onError(msg)
+            }
+        _isSubmitting.value = false
+    }
+
+    fun signOut(reason: String? = null) {
+        config.clearSession()
+        api = ApiClientFactory.create(config)
+        _signedInUsername.value = null
+        _isLoggedIn.value = false
+        reason?.let { _toastMessage.value = it }
+    }
+
+    private fun <T> handleAuthGuard(state: UiDataState<T>): UiDataState<T> {
+        if (state is UiDataState.Unauthorized) {
+            signOut("Sesi berakhir. Silakan masuk kembali.")
+        }
+        return state
     }
 
     fun refreshAll() {
+        if (!_isLoggedIn.value) return
         loadHealth()
         loadOverview()
         loadEmitens()
@@ -121,32 +153,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun loadHealth() = viewModelScope.launch {
-        _health.value = repo.fetchWithReadCache("health", HealthResponse.serializer()) {
-            api.getHealth()
-        }
+        if (!_isLoggedIn.value) return@launch
+        _health.value = handleAuthGuard(
+            repo.fetchWithReadCache("health", HealthResponse.serializer()) { api.getHealth() }
+        )
     }
 
     fun loadOverview() = viewModelScope.launch {
-        _overview.value = repo.fetchWithReadCache("overview", OverviewResponse.serializer()) {
-            api.getOverview()
-        }
+        if (!_isLoggedIn.value) return@launch
+        _overview.value = handleAuthGuard(
+            repo.fetchWithReadCache("overview", OverviewResponse.serializer()) { api.getOverview() }
+        )
     }
 
     fun loadEmitens(query: String? = null) = viewModelScope.launch {
+        if (!_isLoggedIn.value) return@launch
         val key = "emitens_${query.orEmpty()}"
-        _emitens.value = repo.fetchWithReadCache(key, EmitenListResponse.serializer()) {
-            api.listEmitens(query)
-        }
+        _emitens.value = handleAuthGuard(
+            repo.fetchWithReadCache(key, EmitenListResponse.serializer()) { api.listEmitens(query) }
+        )
     }
 
     fun loadEmitenDetail(ticker: String) = viewModelScope.launch {
+        if (!_isLoggedIn.value) return@launch
         _selectedDetail.value = UiDataState.Loading
-        _selectedDetail.value = repo.fetchWithReadCache(
-            "detail_${ticker.uppercase()}",
-            EmitenDetailResponse.serializer()
-        ) {
-            api.getEmitenDetail(ticker.uppercase())
-        }
+        _selectedDetail.value = handleAuthGuard(
+            repo.fetchWithReadCache("detail_${ticker.uppercase()}", EmitenDetailResponse.serializer()) {
+                api.getEmitenDetail(ticker.uppercase())
+            }
+        )
     }
 
     fun loadScreener(
@@ -154,27 +189,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         sectorGapOnly: Boolean = false,
         macroCluster: String? = null
     ) = viewModelScope.launch {
+        if (!_isLoggedIn.value) return@launch
         val key = "screener_${preset}_${sectorGapOnly}_${macroCluster}"
-        _screener.value = repo.fetchWithReadCache(key, ScreenerResponse.serializer()) {
-            api.getScreener(
-                preset = preset,
-                sectorGapOnly = sectorGapOnly,
-                macroCluster = macroCluster
-            )
-        }
+        _screener.value = handleAuthGuard(
+            repo.fetchWithReadCache(key, ScreenerResponse.serializer()) {
+                api.getScreener(preset = preset, sectorGapOnly = sectorGapOnly, macroCluster = macroCluster)
+            }
+        )
     }
 
     fun loadCalendar(type: String? = null) = viewModelScope.launch {
+        if (!_isLoggedIn.value) return@launch
         val key = "calendar_${type ?: "ALL"}"
-        _calendar.value = repo.fetchWithReadCache(key, CalendarResponse.serializer()) {
-            api.getCalendar(type)
-        }
+        _calendar.value = handleAuthGuard(
+            repo.fetchWithReadCache(key, CalendarResponse.serializer()) { api.getCalendar(type) }
+        )
     }
 
     fun loadAudit() = viewModelScope.launch {
-        _audit.value = repo.fetchWithReadCache("audit", AuditScoresResponse.serializer()) {
-            api.getAuditScores()
-        }
+        if (!_isLoggedIn.value) return@launch
+        _audit.value = handleAuthGuard(
+            repo.fetchWithReadCache("audit", AuditScoresResponse.serializer()) { api.getAuditScores() }
+        )
     }
 
     fun submitVerified(req: VerifiedInputRequest) = viewModelScope.launch {
@@ -265,21 +301,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun triggerManualSync(scope: String) = viewModelScope.launch {
         runCatching { api.runSync(SyncRunRequest(scope)) }
             .onSuccess { job ->
-                _toastMessage.value = "Sync $scope dimulai (job: ${job.jobId.take(10)}...)"
+                _toastMessage.value = "Sync $scope dimulai (${job.jobId.take(10)}...)"
                 loadHealth()
             }
             .onFailure { _toastMessage.value = "Gagal memulai sync: ${it.localizedMessage}" }
-    }
-
-    fun testConnection(url: String, token: String, onResult: (String) -> Unit) = viewModelScope.launch {
-        config.baseUrl = url
-        config.bearerToken = token
-        api = ApiClientFactory.create(config)
-        runCatching { api.getHealth() }
-            .onSuccess { h ->
-                onResult("Terhubung! Server v${h.version} • SQLite ${h.sqlite.journalMode.uppercase()} (${h.sqlite.tableCount} tabel) • Mode ${h.syncMode}")
-                refreshAll()
-            }
-            .onFailure { e -> onResult("Gagal terhubung: ${e.localizedMessage}") }
     }
 }

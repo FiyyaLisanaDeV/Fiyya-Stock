@@ -25,46 +25,38 @@ pub struct AppState {
     pub sidecar: IdxSidecarClient,
     pub api_token: String,
     pub jwt_secret: String,
-    pub google_client_id: Option<String>,
-    pub allowed_google_emails: Vec<String>,
-    pub http_client: reqwest::Client,
+    pub auth_username: String,
+    pub auth_password: String,
     pub sync_jobs: Arc<RwLock<HashMap<String, SyncJobStatus>>>,
 }
 
 impl AppState {
     pub fn new(db: Database, sidecar: IdxSidecarClient, api_token: String) -> Self {
-        Self::with_sso(
+        Self::with_credentials(
             db,
             sidecar,
             api_token.clone(),
             api_token,
-            None,
-            vec!["mulyadymustamin@gmail.com".to_string()],
+            "fiyya".to_string(),
+            "Fiyyatrading2026".to_string(),
         )
     }
 
-    pub fn with_sso(
+    pub fn with_credentials(
         db: Database,
         sidecar: IdxSidecarClient,
         api_token: String,
         jwt_secret: String,
-        google_client_id: Option<String>,
-        allowed_google_emails: Vec<String>,
+        auth_username: String,
+        auth_password: String,
     ) -> Self {
-        let normalized_emails = allowed_google_emails
-            .into_iter()
-            .map(|e| e.trim().to_lowercase())
-            .filter(|e| !e.is_empty())
-            .collect();
-
         Self {
             db,
             sidecar,
             api_token,
             jwt_secret,
-            google_client_id: google_client_id.filter(|s| !s.trim().is_empty()),
-            allowed_google_emails: normalized_emails,
-            http_client: reqwest::Client::new(),
+            auth_username: auth_username.trim().to_lowercase(),
+            auth_password,
             sync_jobs: Arc::new(RwLock::new(HashMap::new())),
         }
     }

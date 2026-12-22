@@ -10,7 +10,6 @@ chrono-tz = { workspace = true }
 engine-core = { path = "../engine-core" }
 engine-data = { path = "../engine-data" }
 jsonwebtoken = { workspace = true }
-reqwest = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 subtle = { workspace = true }

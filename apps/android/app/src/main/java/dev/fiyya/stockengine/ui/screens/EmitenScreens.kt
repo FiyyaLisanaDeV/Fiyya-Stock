@@ -1,13 +1,16 @@
 package dev.fiyya.stockengine.ui.screens
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.fiyya.stockengine.data.remote.EmitenDetailResponse
 import dev.fiyya.stockengine.data.remote.VerifiedInputRequest
@@ -17,6 +20,7 @@ import dev.fiyya.stockengine.ui.components.*
 import dev.fiyya.stockengine.ui.theme.StatusAmber
 import dev.fiyya.stockengine.ui.theme.StatusEmerald
 import dev.fiyya.stockengine.ui.theme.StatusRose
+import java.util.Locale
 
 @Composable
 fun EmitenListScreen(
@@ -26,47 +30,47 @@ fun EmitenListScreen(
     val state by vm.emitens.collectAsState()
     var query by remember { mutableStateOf("") }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
             value = query,
             onValueChange = {
                 query = it
                 vm.loadEmitens(it.ifBlank { null })
             },
-            label = { Text("Cari ticker atau emiten...") },
+            label = { Text("Cari ticker atau nama emiten") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth()
         )
         when (val s = state) {
             is UiDataState.Loading -> SkeletonBlock(100)
             is UiDataState.OfflineEmpty -> ErrorRetryCard(s.message, onRetry = { vm.loadEmitens() })
             is UiDataState.Error -> ErrorRetryCard(s.message, onRetry = { vm.loadEmitens() })
-            is UiDataState.Unauthorized -> ErrorRetryCard("401 Unauthorized", onRetry = { vm.loadEmitens() })
+            is UiDataState.Unauthorized -> SkeletonBlock(100)
             is UiDataState.Online, is UiDataState.OfflineStale -> {
                 val itemsList = s.dataOrNull()?.items.orEmpty()
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(itemsList) { item ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelectTicker(item.emiten.ticker) }
-                        ) {
+                        CockpitCard(onClick = { onSelectTicker(item.emiten.ticker) }) {
                             Row(
-                                Modifier.fillMaxWidth().padding(14.dp),
+                                Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(Modifier.weight(1f)) {
+                                    Text(item.emiten.ticker, style = MaterialTheme.typography.titleMedium)
                                     Text(
-                                        "${item.emiten.ticker} • ${item.emiten.macroCluster2027}",
-                                        style = MaterialTheme.typography.titleMedium
+                                        "${item.emiten.name} • ${item.emiten.macroCluster2027}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
-                                    Text(item.emiten.name, style = MaterialTheme.typography.bodySmall)
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
-                                    Text(
-                                        item.price?.let { formatIdr(it) } ?: "—",
-                                        style = MaterialTheme.typography.titleSmall
-                                    )
+                                    Text(item.price?.let { formatIdr(it) } ?: "—", style = MaterialTheme.typography.titleSmall)
+                                    Spacer(Modifier.height(4.dp))
                                     StatusPill(item.emiten.status)
                                 }
                             }
@@ -90,8 +94,8 @@ fun EmitenDetailScreen(
     var showVerifiedSheet by remember { mutableStateOf(false) }
 
     when (val s = state) {
-        is UiDataState.Loading -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SkeletonBlock(120)
+        is UiDataState.Loading -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SkeletonBlock(130)
             SkeletonBlock(200)
         }
         is UiDataState.OfflineEmpty -> Box(Modifier.padding(16.dp)) {
@@ -100,13 +104,11 @@ fun EmitenDetailScreen(
         is UiDataState.Error -> Box(Modifier.padding(16.dp)) {
             ErrorRetryCard(s.message, onRetry = { vm.loadEmitenDetail(ticker) })
         }
-        is UiDataState.Unauthorized -> Box(Modifier.padding(16.dp)) {
-            ErrorRetryCard("401 Unauthorized — periksa token di Pengaturan.", onRetry = { vm.loadEmitenDetail(ticker) })
-        }
+        is UiDataState.Unauthorized -> Box(Modifier.padding(16.dp)) { SkeletonBlock(120) }
         is UiDataState.Online, is UiDataState.OfflineStale -> {
             val d: EmitenDetailResponse = s.dataOrNull()!!
             val offline = s.isOffline
-            val subTabs = listOf("Tesis", "Keuangan", "Makro", "Seasonality", "Teknikal")
+            val subTabs = listOf("Tesis", "Keuangan", "Makro 10Y", "Seasonality", "Teknikal")
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -116,46 +118,61 @@ fun EmitenDetailScreen(
                 if (s is UiDataState.OfflineStale) {
                     item { StaleOfflineBanner(s.fetchedAtEpochMs) }
                 }
-                // Persistent Header
+
+                // Persistent Header Card
                 item {
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
+                    CockpitCard {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
                                 Text(
-                                    "${d.emiten.ticker} • ${d.price?.let { formatIdr(it) } ?: "—"}",
+                                    "${d.emiten.ticker}  •  ${d.price?.let { formatIdr(it) } ?: "—"}",
                                     style = MaterialTheme.typography.titleLarge
                                 )
-                                StatusPill(d.thesisEvaluation?.status ?: "WATCH")
+                                Text(d.emiten.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text(d.emiten.name, style = MaterialTheme.typography.bodySmall)
-                            d.buyScore?.let { bs ->
-                                Text(
-                                    "Buy Score: ${bs.totalScore}/100 (${bs.category}) • Div Spread vs ID10Y: ${formatOptNum(bs.dividendYieldSpreadPct, "%")}",
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
+                            StatusPill(d.thesisEvaluation?.status ?: "WATCH")
+                        }
+                        d.buyScore?.let { bs ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                MetricCell("Buy Score", "${bs.totalScore}/100 (${bs.category})")
+                                MetricCell("Div Spread", formatOptNum(bs.dividendYieldSpreadPct, "%"))
+                                MetricCell("EY Spread", formatOptNum(bs.earningsYieldSpreadPct, "%"))
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(
-                                    onClick = { showVerifiedSheet = true },
-                                    enabled = !offline
-                                ) { Text("Input idx_verified") }
-                                Button(
-                                    onClick = { onTradeTicker(d.emiten.ticker) },
-                                    enabled = !offline
-                                ) { Text("+ Beli / Jual") }
-                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { showVerifiedSheet = true },
+                                enabled = !offline,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Input idx_verified", maxLines = 1) }
+                            Button(
+                                onClick = { onTradeTicker(d.emiten.ticker) },
+                                enabled = !offline,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) { Text("+ Beli / Jual", maxLines = 1) }
                         }
                     }
                 }
 
-                // 5 Sub-Tabs
+                // Clean ScrollableTabRow (never wraps words!)
                 item {
-                    ScrollableTabRow(selectedTabIndex = subTab) {
+                    ScrollableTabRow(
+                        selectedTabIndex = subTab,
+                        edgePadding = 0.dp,
+                        containerColor = MaterialTheme.colorScheme.background
+                    ) {
                         subTabs.forEachIndexed { idx, label ->
-                            Tab(selected = subTab == idx, onClick = { subTab = idx }, text = { Text(label) })
+                            Tab(
+                                selected = subTab == idx,
+                                onClick = { subTab = idx },
+                                text = { Text(label, maxLines = 1, softWrap = false) }
+                            )
                         }
                     }
                 }
@@ -187,33 +204,33 @@ fun EmitenDetailScreen(
 @Composable
 private fun ThesisSubTab(d: EmitenDetailResponse) {
     val eval = d.thesisEvaluation
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Checklist Syarat Beli", style = MaterialTheme.typography.titleMedium)
-            if (eval == null || eval.buyRuleChecks.isEmpty()) {
-                Text("Belum ada aturan tesis untuk emiten ini.")
-            } else {
-                eval.buyRuleChecks.forEach { r ->
-                    val symbol = when (r.state) {
-                        "PASS" -> "✓"
-                        "FAIL" -> "✗"
-                        else -> "?"
-                    }
-                    val col = when (r.state) {
-                        "PASS" -> StatusEmerald
-                        "FAIL" -> StatusRose
-                        else -> StatusAmber
-                    }
-                    Text("$symbol ${r.label} (Aktual: ${formatOptNum(r.actual)})", color = col)
+    CockpitCard {
+        Text("Checklist Syarat Tambah Beli", style = MaterialTheme.typography.titleMedium)
+        if (eval == null || eval.buyRuleChecks.isEmpty()) {
+            Text("Belum ada aturan tesis untuk emiten ini.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            eval.buyRuleChecks.forEach { r ->
+                val (symbol, col) = when (r.state) {
+                    "PASS" -> "✓" to StatusEmerald
+                    "FAIL" -> "✗" to StatusRose
+                    else -> "?" to StatusAmber
                 }
-                Spacer(Modifier.height(6.dp))
-                Text("Batas Tinjau Ulang (Review Rules)", style = MaterialTheme.typography.titleMedium)
-                eval.reviewRuleChecks.forEach { r ->
-                    val triggered = r.state == "PASS"
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("$symbol  ${r.label}", color = col, style = MaterialTheme.typography.bodyMedium)
+                    Text(formatOptNum(r.actual), style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            Text("Batas Tinjau Ulang (Review Rules)", style = MaterialTheme.typography.titleMedium)
+            eval.reviewRuleChecks.forEach { r ->
+                val triggered = r.state == "PASS"
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(
-                        "${if (triggered) "✗ TERPICU" else "✓ Aman"}: ${r.label} (Aktual: ${formatOptNum(r.actual)})",
-                        color = if (triggered) StatusRose else StatusEmerald
+                        "${if (triggered) "✗ TERPICU" else "✓ Aman"}  ${r.label}",
+                        color = if (triggered) StatusRose else StatusEmerald,
+                        style = MaterialTheme.typography.bodyMedium
                     )
+                    Text(formatOptNum(r.actual), style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
@@ -224,20 +241,40 @@ private fun ThesisSubTab(d: EmitenDetailResponse) {
 private fun FinancialsSubTab(d: EmitenDetailResponse) {
     val f = d.effectiveFinancial
     val c = d.continuity
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Ringkasan Fundamental (${f?.source ?: "—"} • ${f?.period ?: "—"})", style = MaterialTheme.typography.titleMedium)
-            Text("PER: ${formatOptNum(f?.per)} • PBV: ${formatOptNum(f?.pbv)} • ROE: ${formatOptNum(f?.roe, "%")}")
-            Text("Div Yield: ${formatOptNum(f?.divYield, "%")} • DPS: ${f?.dps?.let { formatIdr(it) } ?: "—"} • Payout: ${formatOptNum(f?.payoutRatio, "%")}")
-            if (d.emiten.isBank) {
-                Text("NPL: ${formatOptNum(f?.npl, "%")} • CAR: ${formatOptNum(f?.car, "%")} • NIM: ${formatOptNum(f?.nim, "%")}")
-            } else {
-                Text("DER: ${formatOptNum(f?.der, "x")} • FCF: ${formatOptNum(f?.fcf)}")
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        CockpitCard {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Rasio Fundamental", style = MaterialTheme.typography.titleMedium)
+                StatusPill("${f?.source ?: "—"} • ${f?.period ?: "—"}")
             }
-            c?.let {
-                HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                Text("Skor Kontinuitas: ${it.continuityScore}/100", style = MaterialTheme.typography.titleSmall)
-                Text("Profit Streak: ${it.profitStreakYears} th • Dividen Streak: ${it.divStreakYears} th • OCF/NI 3Y: ${formatOptNum(it.ocfToNiAvg3y, "x")}")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                MetricCell("PER", formatOptNum(f?.per, "x"), Modifier.weight(1f))
+                MetricCell("PBV", formatOptNum(f?.pbv, "x"), Modifier.weight(1f))
+                MetricCell("ROE", formatOptNum(f?.roe, "%"), Modifier.weight(1f))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                MetricCell("Div Yield", formatOptNum(f?.divYield, "%"), Modifier.weight(1f), valueColor = StatusEmerald)
+                MetricCell("DPS", f?.dps?.let { formatIdr(it) } ?: "—", Modifier.weight(1f))
+                MetricCell("Payout", formatOptNum(f?.payoutRatio, "%"), Modifier.weight(1f))
+            }
+            if (d.emiten.isBank) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    MetricCell("NPL", formatOptNum(f?.npl, "%"), Modifier.weight(1f))
+                    MetricCell("CAR", formatOptNum(f?.car, "%"), Modifier.weight(1f))
+                    MetricCell("NIM", formatOptNum(f?.nim, "%"), Modifier.weight(1f))
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    MetricCell("DER", formatOptNum(f?.der, "x"), Modifier.weight(1f))
+                    MetricCell("OCF/NI 3Y", formatOptNum(c?.ocfToNiAvg3y, "x"), Modifier.weight(1f))
+                    MetricCell("Kontinuitas", "${c?.continuityScore ?: 0}/100", Modifier.weight(1f))
+                }
+            }
+        }
+        if (d.financialHistory.isNotEmpty()) {
+            CockpitCard {
+                Text("Tren 5 Tahun: Laba vs Arus Kas", style = MaterialTheme.typography.titleMedium)
+                FinancialBarChart(d.financialHistory)
             }
         }
     }
@@ -251,13 +288,17 @@ private fun MacroSpreadSubTab(d: EmitenDetailResponse) {
     val simDivSpread = dy?.let { it - simId10y }
     val simEySpread = per?.takeIf { it > 0.0 }?.let { (100.0 / it) - simId10y }
 
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Simulasi Cepat ID10Y (Read-Only)", style = MaterialTheme.typography.titleMedium)
-            Text("Asumsi ID10Y: ${String.format("%.2f%%", simId10y)}")
-            Slider(value = simId10y, onValueChange = { simId10y = it }, valueRange = 5.0f..9.5f)
-            Text("Dividend Yield Spread: ${formatOptNum(simDivSpread, "%")}")
-            Text("Earnings Yield Spread: ${formatOptNum(simEySpread, "%")}")
+    CockpitCard {
+        Text("Simulasi Sensitivitas ID10Y (Read-Only)", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Asumsi Yield SBN 10Y: ${String.format(Locale.US, "%.2f%%", simId10y)}",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Slider(value = simId10y, onValueChange = { simId10y = it }, valueRange = 5.0f..9.5f)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            MetricCell("Dividend Spread", formatOptNum(simDivSpread, "%"), Modifier.weight(1f))
+            MetricCell("Earnings Yield Spread", formatOptNum(simEySpread, "%"), Modifier.weight(1f))
         }
     }
 }
@@ -265,20 +306,17 @@ private fun MacroSpreadSubTab(d: EmitenDetailResponse) {
 @Composable
 private fun SeasonalitySubTab(d: EmitenDetailResponse) {
     val s = d.seasonality
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Seasonality 10Y Heatmap", style = MaterialTheme.typography.titleMedium)
-            if (s == null || s.insufficientHistory) {
-                Text(
-                    "Insufficient History (< 3 tahun data historis).",
-                    color = StatusAmber,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            } else {
-                s.monthlyReturns.forEach { m ->
-                    Text("Bulan ${m.periodIndex}: Avg ${String.format("%.2f%%", m.avgValue)} • Win Rate ${String.format("%.0f%%", m.winRate)} (${m.sampleYears} th)")
-                }
-            }
+    CockpitCard {
+        Text("Seasonality Return Bulanan (Jan–Des)", style = MaterialTheme.typography.titleMedium)
+        if (s == null || s.insufficientHistory) {
+            StatusPill("Insufficient History (< 3 tahun)", StatusAmber)
+            Text(
+                "Data historis harga emiten belum mencapai 3 tahun penuh untuk menghitung pola musiman.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            SeasonalityHeatmapGrid(s.monthlyReturns)
         }
     }
 }
@@ -288,24 +326,29 @@ private fun TechnicalEmaMaSubTab(d: EmitenDetailResponse) {
     val t = d.technicalLatest
     var preset by remember { mutableStateOf("CLEAN") }
 
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Teknikal Full EMA & MA", style = MaterialTheme.typography.titleMedium)
-                StatusPill(t?.trendRegime ?: "INSUFFICIENT_DATA")
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (d.ohlcv.size >= 2) {
+            CockpitCard {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Grafik Harga (90 Hari Terakhir)", style = MaterialTheme.typography.titleMedium)
+                    StatusPill(t?.trendRegime ?: "INSUFFICIENT_DATA")
+                }
+                PriceCloseChart(d.ohlcv)
+                Text(
+                    "Timing masuk saja — tidak pernah mengubah status fundamental tesis.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = StatusAmber
+                )
             }
-            Text(
-                "Timing masuk saja — tidak pernah mengubah status fundamental tesis.",
-                style = MaterialTheme.typography.bodySmall,
-                color = StatusAmber
-            )
+        }
+        CockpitCard {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = preset == "CLEAN", onClick = { preset = "CLEAN" }, label = { Text("Clean 20/50/200") })
-                FilterChip(selected = preset == "TACTICAL", onClick = { preset = "TACTICAL" }, label = { Text("Tactical 5/10/20") })
-                FilterChip(selected = preset == "FULL", onClick = { preset = "FULL" }, label = { Text("Full 5–200") })
+                FilterChip(selected = preset == "CLEAN", onClick = { preset = "CLEAN" }, label = { Text("Clean", maxLines = 1) })
+                FilterChip(selected = preset == "TACTICAL", onClick = { preset = "TACTICAL" }, label = { Text("Tactical", maxLines = 1) })
+                FilterChip(selected = preset == "FULL", onClick = { preset = "FULL" }, label = { Text("Full 5–200", maxLines = 1) })
             }
             if (t == null) {
-                Text("Belum ada data teknikal.")
+                Text("Belum ada data teknikal.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 val rows = buildList {
                     if (preset == "TACTICAL" || preset == "FULL") {
@@ -324,15 +367,14 @@ private fun TechnicalEmaMaSubTab(d: EmitenDetailResponse) {
                     }
                 }
                 rows.forEach { (name, value) ->
-                    val label = if (value == null) {
-                        "Insufficient Bars"
-                    } else {
-                        val dist = if (value > 0) ((t.closePrice - value) / value) * 100.0 else 0.0
-                        "${formatIdr(value)} (${String.format("%+.2f%%", dist)})"
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(name, style = MaterialTheme.typography.bodyMedium)
-                        Text(label, style = MaterialTheme.typography.bodyMedium)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(name, style = MaterialTheme.typography.labelMedium)
+                        if (value == null) {
+                            StatusPill("Insufficient Bars", StatusAmber)
+                        } else {
+                            val dist = if (value > 0) ((t.closePrice - value) / value) * 100.0 else 0.0
+                            Text("${formatIdr(value)} (${String.format(Locale.US, "%+.2f%%", dist)})", style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
                 }
             }
@@ -359,18 +401,18 @@ private fun VerifiedInputDialog(
         onDismissRequest = onDismiss,
         title = { Text("Input Terverifikasi IDX ($ticker)") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Field kosong dikirim sebagai null (bukan 0).", style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(period, { period = it }, label = { Text("Periode (mis. 2026Q3)") })
-                OutlinedTextField(roe, { roe = it }, label = { Text("ROE (%)") })
+                OutlinedTextField(period, { period = it }, label = { Text("Periode (mis. 2026Q3)") }, singleLine = true)
+                OutlinedTextField(roe, { roe = it }, label = { Text("ROE (%)") }, singleLine = true)
                 if (isBank) {
-                    OutlinedTextField(npl, { npl = it }, label = { Text("NPL (%)") })
-                    OutlinedTextField(car, { car = it }, label = { Text("CAR (%)") })
+                    OutlinedTextField(npl, { npl = it }, label = { Text("NPL (%)") }, singleLine = true)
+                    OutlinedTextField(car, { car = it }, label = { Text("CAR (%)") }, singleLine = true)
                 } else {
-                    OutlinedTextField(der, { der = it }, label = { Text("DER (x)") })
-                    OutlinedTextField(fcf, { fcf = it }, label = { Text("FCF") })
+                    OutlinedTextField(der, { der = it }, label = { Text("DER (x)") }, singleLine = true)
+                    OutlinedTextField(fcf, { fcf = it }, label = { Text("FCF") }, singleLine = true)
                 }
-                OutlinedTextField(dps, { dps = it }, label = { Text("DPS Tahunan (Rp)") })
+                OutlinedTextField(dps, { dps = it }, label = { Text("DPS Tahunan (Rp)") }, singleLine = true)
             }
         },
         confirmButton = {
@@ -388,7 +430,7 @@ private fun VerifiedInputDialog(
                         dps = dps.toDoubleOrNull()
                     )
                 )
-            }) { Text("Simpan idx_verified") }
+            }) { Text("Simpan") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
     )

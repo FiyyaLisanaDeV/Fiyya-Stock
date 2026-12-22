@@ -16,8 +16,11 @@ import retrofit2.http.Query
 import java.util.concurrent.TimeUnit
 
 interface StockEngineApi {
-    @POST("api/v1/auth/google")
-    suspend fun loginWithGoogle(@Body body: GoogleLoginRequest): AuthTokenResponse
+    @GET("api/v1/ping")
+    suspend fun ping(): PingResponse
+
+    @POST("api/v1/auth/login")
+    suspend fun loginWithPassword(@Body body: PasswordLoginRequest): AuthTokenResponse
 
     @GET("api/v1/health")
     suspend fun getHealth(): HealthResponse

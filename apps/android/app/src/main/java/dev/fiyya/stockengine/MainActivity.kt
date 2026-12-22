@@ -6,10 +6,12 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.*
@@ -28,8 +30,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             val vm: MainViewModel = viewModel()
             val dark by vm.darkTheme.collectAsState()
+            val isLoggedIn by vm.isLoggedIn.collectAsState()
             StockEngineTheme(darkTheme = dark) {
-                StockEngineApp(vm)
+                if (!isLoggedIn) {
+                    LoginScreen(vm)
+                } else {
+                    StockEngineApp(vm)
+                }
             }
         }
     }
@@ -47,7 +54,6 @@ fun StockEngineApp(vm: MainViewModel) {
     val toast by vm.toastMessage.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // Initial load + 60s health polling while active
     LaunchedEffect(Unit) {
         vm.refreshAll()
         while (true) {
@@ -65,15 +71,37 @@ fun StockEngineApp(vm: MainViewModel) {
 
     val syncChipLabel = when {
         health.isOffline -> "OFFLINE"
-        else -> health.dataOrNull()?.syncMode ?: "STALE"
+        else -> health.dataOrNull()?.syncMode ?: "LIVE"
+    }
+
+    val showingDetail = selectedTab == 1 && selectedTicker != null
+    val topTitle = when {
+        showingDetail -> selectedTicker ?: "Detail Emiten"
+        selectedTab == 0 -> "Stock Engine 2027"
+        selectedTab == 1 -> "Daftar Emiten"
+        selectedTab == 2 -> "Screener"
+        selectedTab == 3 -> "Trade & Alokasi"
+        else -> "Lainnya"
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Stock Engine 2027") },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+                navigationIcon = {
+                    if (showingDetail) {
+                        IconButton(onClick = { selectedTicker = null }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
+                        }
+                    }
+                },
+                title = { Text(topTitle, style = MaterialTheme.typography.titleLarge, maxLines = 1) },
                 actions = {
+                    IconButton(onClick = { vm.refreshAll() }) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Muat Ulang")
+                    }
                     TextButton(onClick = {
                         moreSubSection = 2
                         selectedTab = 4
@@ -85,45 +113,49 @@ fun StockEngineApp(vm: MainViewModel) {
         },
         floatingActionButton = {
             if ((selectedTab == 0 || selectedTab == 1) && !health.isOffline) {
-                FloatingActionButton(onClick = {
-                    tradeTicker = selectedTicker
-                    selectedTab = 3
-                }) {
+                FloatingActionButton(
+                    onClick = {
+                        tradeTicker = selectedTicker
+                        selectedTab = 3
+                    },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ) {
                     Icon(Icons.Default.Add, contentDescription = "Transaksi")
                 }
             }
         },
         bottomBar = {
-            NavigationBar {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 NavigationBarItem(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
                     icon = { Icon(Icons.Default.Home, contentDescription = "Beranda") },
-                    label = { Text("Beranda") }
+                    label = { Text("Beranda", maxLines = 1) }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
                     icon = { Icon(Icons.Default.Assessment, contentDescription = "Emiten") },
-                    label = { Text("Emiten") }
+                    label = { Text("Emiten", maxLines = 1) }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
                     icon = { Icon(Icons.Default.Search, contentDescription = "Screener") },
-                    label = { Text("Screener") }
+                    label = { Text("Screener", maxLines = 1) }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 3,
                     onClick = { selectedTab = 3 },
                     icon = { Icon(Icons.Default.SwapHoriz, contentDescription = "Trade") },
-                    label = { Text("Trade") }
+                    label = { Text("Trade", maxLines = 1) }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 4,
                     onClick = { selectedTab = 4 },
                     icon = { Icon(Icons.Default.MoreHoriz, contentDescription = "Lainnya") },
-                    label = { Text("Lainnya") }
+                    label = { Text("Lainnya", maxLines = 1) }
                 )
             }
         }
@@ -147,10 +179,6 @@ fun StockEngineApp(vm: MainViewModel) {
                     },
                     onOpenAudit = {
                         moreSubSection = 1
-                        selectedTab = 4
-                    },
-                    onOpenSettings = {
-                        moreSubSection = 3
                         selectedTab = 4
                     }
                 )

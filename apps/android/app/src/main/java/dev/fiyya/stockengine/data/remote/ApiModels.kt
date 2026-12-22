@@ -464,8 +464,16 @@ data class AuditScoresResponse(
 )
 
 @Serializable
-data class GoogleLoginRequest(
-    @SerialName("id_token") val idToken: String
+data class PingResponse(
+    val status: String = "ok",
+    val service: String = "stock-engine",
+    val version: String = ""
+)
+
+@Serializable
+data class PasswordLoginRequest(
+    val username: String,
+    val password: String
 )
 
 @Serializable
@@ -473,6 +481,5 @@ data class AuthTokenResponse(
     @SerialName("access_token") val accessToken: String,
     @SerialName("token_type") val tokenType: String = "Bearer",
     @SerialName("expires_in") val expiresIn: Long = 0,
-    val email: String = "",
-    val name: String? = null
+    val username: String = ""
 )

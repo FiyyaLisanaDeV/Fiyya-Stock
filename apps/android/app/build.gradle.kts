@@ -67,9 +67,6 @@ dependencies {
     ksp(libs.room.compiler)
 
     implementation(libs.security.crypto)
-    implementation(libs.androidx.credentials)
-    implementation(libs.androidx.credentials.play.services)
-    implementation(libs.googleid)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

@@ -25,13 +25,9 @@ async fn main() {
     let db_path = std::env::var("DATABASE_PATH").unwrap_or_else(|_| "data/stock_engine.db".into());
     let api_token = std::env::var("API_TOKEN").expect("API_TOKEN environment variable is required");
     let jwt_secret = std::env::var("JWT_SECRET").unwrap_or_else(|_| api_token.clone());
-    let google_client_id = std::env::var("GOOGLE_CLIENT_ID").ok();
-    let allowed_emails: Vec<String> = std::env::var("ALLOWED_GOOGLE_EMAILS")
-        .unwrap_or_else(|_| "mulyadymustamin@gmail.com".into())
-        .split(',')
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .collect();
+    let auth_username = std::env::var("AUTH_USERNAME").unwrap_or_else(|_| "fiyya".into());
+    let auth_password =
+        std::env::var("AUTH_PASSWORD").unwrap_or_else(|_| api_token.clone());
     let idx_bin = std::env::var("IDX_BIN_PATH").unwrap_or_else(|_| "idx".into());
     let fixtures_dir = PathBuf::from(
         std::env::var("IDX_FIXTURES_DIR").unwrap_or_else(|_| "tests/fixtures/idx".into()),
@@ -44,13 +40,13 @@ async fn main() {
     seed_pilot_data(&db).expect("failed to seed pilot data");
 
     let sidecar = IdxSidecarClient::new(idx_bin, fixtures_dir, mock_mode);
-    let state = AppState::with_sso(
+    let state = AppState::with_credentials(
         db,
         sidecar,
         api_token,
         jwt_secret,
-        google_client_id.clone(),
-        allowed_emails.clone(),
+        auth_username.clone(),
+        auth_password,
     );
 
     spawn_wib_scheduler(state.clone());
@@ -60,9 +56,7 @@ async fn main() {
         .await
         .expect("failed to bind TCP listener");
     info!(
-        "Stock Engine v4.0 listening on http://{bind_addr} (Google SSO configured={}, allowlist={:?})",
-        google_client_id.is_some(),
-        allowed_emails
+        "Stock Engine v4.1 listening on http://{bind_addr} (username={auth_username})"
     );
     axum::serve(listener, app).await.expect("server error");
 }

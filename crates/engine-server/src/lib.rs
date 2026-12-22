@@ -10,11 +10,13 @@ use axum::{
 };
 use tower_http::trace::TraceLayer;
 
-use crate::auth::{get_auth_me, post_google_login, require_bearer_auth};
+use crate::auth::{get_auth_me, get_ping, post_password_login, require_bearer_auth};
 use crate::state::AppState;
 
 pub fn build_router(state: AppState) -> Router {
-    let public_auth = Router::new().route("/auth/google", post(post_google_login));
+    let public_routes = Router::new()
+        .route("/ping", get(get_ping))
+        .route("/auth/login", post(post_password_login));
 
     let protected_api = Router::new()
         .route("/auth/me", get(get_auth_me))
@@ -46,7 +48,7 @@ pub fn build_router(state: AppState) -> Router {
         ));
 
     Router::new()
-        .nest("/api/v1", public_auth.merge(protected_api))
+        .nest("/api/v1", public_routes.merge(protected_api))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
@@ -72,13 +74,13 @@ mod tests {
         let fixtures = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/fixtures/idx");
         let sidecar = IdxSidecarClient::new("idx".into(), fixtures, true).without_jitter();
-        let state = AppState::with_sso(
+        let state = AppState::with_credentials(
             db,
             sidecar,
             "secret-test-token".into(),
             "jwt-secret-key".into(),
-            Some("test-google-client-id.apps.googleusercontent.com".into()),
-            vec!["mulyadymustamin@gmail.com".into()],
+            "fiyya".into(),
+            "test-password-123".into(),
         );
         build_router(state)
     }
@@ -87,7 +89,15 @@ mod tests {
     async fn uat_h1_requires_bearer_token_and_serves_core_endpoints() {
         let app = test_app();
 
-        // Missing token => 401
+        // Public ping works without auth
+        let ping = app
+            .clone()
+            .oneshot(Request::builder().uri("/api/v1/ping").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(ping.status(), StatusCode::OK);
+
+        // Missing token on protected route => 401
         let res = app
             .clone()
             .oneshot(
@@ -127,62 +137,52 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn google_sso_session_jwt_enforces_email_allowlist() {
+    async fn password_login_and_session_jwt_work() {
         let app = test_app();
 
-        // Allowed email JWT => 200 OK
-        let allowed_jwt = issue_session_jwt(
-            "mulyadymustamin@gmail.com",
-            Some("Mulyady".into()),
-            "jwt-secret-key",
-        )
-        .unwrap();
-        let ok = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/v1/auth/me")
-                    .header("Authorization", format!("Bearer {allowed_jwt}"))
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(ok.status(), StatusCode::OK);
-
-        // Disallowed email JWT => 401 Unauthorized
-        let other_jwt = issue_session_jwt(
-            "stranger@gmail.com",
-            Some("Stranger".into()),
-            "jwt-secret-key",
-        )
-        .unwrap();
-        let denied = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/v1/auth/me")
-                    .header("Authorization", format!("Bearer {other_jwt}"))
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(denied.status(), StatusCode::UNAUTHORIZED);
-
-        // Invalid Google ID Token sent to /api/v1/auth/google => 401
-        let bad_google = app
+        // Valid username + password => 200 OK
+        let ok_login = app
             .clone()
             .oneshot(
                 Request::builder()
                     .method("POST")
-                    .uri("/api/v1/auth/google")
+                    .uri("/api/v1/auth/login")
                     .header("Content-Type", "application/json")
-                    .body(Body::from(r#"{"id_token":"not-a-valid-jwt"}"#))
+                    .body(Body::from(r#"{"username":"fiyya","password":"test-password-123"}"#))
                     .unwrap(),
             )
             .await
             .unwrap();
-        assert_eq!(bad_google.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(ok_login.status(), StatusCode::OK);
+
+        // Wrong password => 401
+        let bad_login = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/auth/login")
+                    .header("Content-Type", "application/json")
+                    .body(Body::from(r#"{"username":"fiyya","password":"wrong"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(bad_login.status(), StatusCode::UNAUTHORIZED);
+
+        // Issued JWT grants access
+        let jwt = issue_session_jwt("fiyya", "jwt-secret-key").unwrap();
+        let me = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/auth/me")
+                    .header("Authorization", format!("Bearer {jwt}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(me.status(), StatusCode::OK);
     }
 }
