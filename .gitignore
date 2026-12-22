@@ -7,8 +7,8 @@
 *.db
 *.db-wal
 *.db-shm
-data/
-backups/
+/data/
+/backups/
 
 # Secrets & env
 .env
