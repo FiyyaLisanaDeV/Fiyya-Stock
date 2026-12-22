@@ -1,2 +1,98 @@
-# Fiyya-Stock
-Fiyya Android app for Stock Analytic
+# Stock Engine — Dividend & Thesis Monitor (v4.0)
+
+**Calm Dividend Cockpit** untuk memantau saham dividen Bursa Efek Indonesia (BEI) dengan arsitektur **Rust Backend di VPS** + **Aplikasi Android Native (Client-Only, Kotlin & Jetpack Compose)**.
+
+Seluruh perhitungan skor, evaluasi tesis, teknikal **Full EMA & MA (`5, 10, 20, 50, 100, 200`)**, *Event-Sourced Portfolio Ledger*, *Pre-Trade Decision Gate*, dan *Screener* berjalan sepenuhnya di backend Rust. Aplikasi Android hanya bertindak sebagai klien tipis (*thin client*) dengan cache baca offline (Room) dan penyimpanan Bearer Token terenkripsi (Android Keystore).
+
+---
+
+## Arsitektur Monorepo
+
+```text
+Fiyya-Stock/
+├── Cargo.toml                         # Rust Cargo workspace
+├── crates/
+│   ├── engine-core/                   # Pure Rust: scoring, thesis, EMA/MA, continuity, ledger, guardrails
+│   ├── engine-data/                   # SQLite WAL (17 tabel), migrasi, seed, IdxSidecarClient, CSV TC parser
+│   └── engine-server/                 # Axum REST API (/api/v1/*), Bearer auth, scheduler (Asia/Jakarta)
+├── apps/
+│   └── android/                       # Kotlin, Jetpack Compose, Material 3, Retrofit, Room, Keystore
+├── deploy/                            # systemd unit, skrip backup SQLite harian, .env.example
+└── tests/fixtures/idx/                # Sampel JSON fzn0x/idx v0.8.6 & FIELD_GAP_MATRIX.md
+```
+
+---
+
+## Fitur Utama v4.0
+
+1. **Two-Layer Truth (`idx_auto` vs `idx_verified`) & Anti-Halusinasi**
+   - Data otomatis dari sidecar `fzn0x/idx` (`idx_auto`) tidak pernah menimpa data terverifikasi laporan resmi BEI (`idx_verified`).
+   - Nilai `null` dipertahankan sebagai `None`/`null` (tidak pernah diubah menjadi `0` atau menghasilkan `NaN`).
+2. **Screener Multi-Sektor (2 Preset Resmi)**
+   - **`BLUECHIP_FORTRESS` (Bluechip Fundamental Solid):** kas solid (`FCF > 0`, `OCF/NI >= 0.8`), rutin dividen (`streak >= 3` tahun, `Div Yield >= 5%`), utang minimal (Non-Bank `DER <= 0.5x`; Bank `NPL < 1.5%` & `CAR >= 18%`), valuasi & profitabilitas superior (`PER <= 12`, `PBV <= 2.5`, `ROE >= 15%`), multi-sektor + toggle *Isi Celah Sektor*.
+   - **`2027_DIVIDEND_AFFORDABLE`:** `PER < 10`, `Div Yield >= 6%`, `ROE >= 15%`, harga `<= Rp5.000/lembar`.
+3. **Monitoring Kalender Dividen (`GET /api/v1/calendar`)**
+   - Menampilkan *countdown* `H-X` ke `Cum Date` / `Ex Date`, `DPS (Rp/saham)`, serta **estimasi dividen diterima (Rp)** otomatis berdasarkan jumlah lot aktif di *Event-Sourced Ledger*, tersinkron otomatis dari `idx`.
+4. **Full EMA & MA Technical Timing Engine (`5, 10, 20, 50, 100, 200`)**
+   - *Sample Guard* ketat: jika histori harga `< N` bar, mengembalikan `null` (*Insufficient Bars*).
+   - Indikator teknikal hanya untuk *entry timing* dan tidak pernah mengubah status fundamental tesis (`ON_THESIS / WATCH / BROKEN`).
+5. **Event-Sourced Ledger & Pre-Trade Decision Gate**
+   - Posisi lot, *weighted average price* (termasuk fee), bobot, *cash buffer*, dan *Yield on Cost (YoC)* dihitung ulang dari `trade_journal` + `cash_ledger`.
+   - Idempotensi pengiriman ulang via `client_request_id` (UUID).
+   - Rem Beli (*Strategy Drift* `< 65` wajib override + catatan $\ge 15$ karakter) & Rem Jual (*Profit Take Maks 1/3* + estimasi hilangnya dividen tahunan).
+
+---
+
+## Endpoint REST API (`/api/v1/*`)
+
+Seluruh endpoint mewajibkan header `Authorization: Bearer <API_TOKEN>` (tanpa token dibalas `401 Unauthorized`).
+
+| Endpoint | Fungsi |
+| :--- | :--- |
+| `GET /api/v1/health` | Status SQLite WAL (17 tabel), biner `idx`, mode `LIVE/STALE/MOCK`, log sync terakhir |
+| `GET /api/v1/overview` | KPI portofolio, Strip Makro 10Y, kartu kesehatan tesis, dan *Action Queue* |
+| `GET /api/v1/emitens` | Daftar & pencarian emiten |
+| `GET /api/v1/emitens/:ticker` | Detail lengkap (Tesis, Keuangan, Kontinuitas, Komoditas, Seasonality, Full EMA/MA) |
+| `PUT /api/v1/emitens/:ticker/rules` | Ubah aturan tesis & rentang bobot (`0 < target <= max <= 100`) |
+| `POST /api/v1/verified` | Simpan/timpa data terverifikasi resmi IDX (`idx_verified`) |
+| `GET /api/v1/screener` | Filter multi-sektor (`BLUECHIP_FORTRESS` / `2027_DIVIDEND_AFFORDABLE` / `sector_gap_only`) |
+| `POST /api/v1/watchlist` | Tambah emiten ke Watchlist |
+| `POST /api/v1/allocation/simulate` | Simulator setoran baru (*Inflow Rebalancer*) & rekomendasi lot bulat |
+| `POST /api/v1/ledger/trades/evaluate` | Evaluasi *Pre-Trade Decision Gate* tanpa menyimpan |
+| `POST /api/v1/ledger/trades` | Catat transaksi idempoten ke ledger |
+| `POST /api/v1/ledger/reconcile` | Catat `ADJUSTMENT` rekonsiliasi saldo RDN |
+| `POST /api/v1/ledger/import/preview` & `/confirm` | Pratinjau & konfirmasi impor CSV Trade Confirmation |
+| `POST /api/v1/macro/update` | *Quick Macro Update* (`ID10Y`, `UST 10Y`, `CDS 5Y/10Y`, `BI-Rate`, `USD/IDR`) |
+| `GET /api/v1/calendar` & `PATCH /api/v1/events/:id` | Monitoring Kalender Dividen & jadwal korporasi |
+| `GET /api/v1/audit/scores` | Audit skor perilaku Beli vs Jual (baseline 2026: `78` vs `51`) |
+| `POST /api/v1/drawdown-tags` | Label Indigo *Non-Fundamental Drawdown* |
+| `POST /api/v1/sync/run` & `GET /api/v1/sync/jobs/:id` | Sinkronisasi manual bertahap (`202 Accepted`) & progres job |
+| `GET /api/v1/export` | Ekspor backup lengkap JSON |
+
+---
+
+## Pengembangan & Pengujian Lokal
+
+### Backend Rust
+```bash
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo build --release -p engine-server
+```
+
+### Deploy di VPS Linux
+1. Salin `target/release/engine-server`, `deploy/stock-engine.service`, `deploy/backup-sqlite.sh`, dan `tests/fixtures/idx` ke `/opt/stock-engine`.
+2. Buat `/opt/stock-engine/.env` dari [`deploy/.env.example`](deploy/.env.example) dengan `API_TOKEN` acak (`openssl rand -hex 32`).
+3. Aktifkan layanan `systemd`:
+   ```bash
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now stock-engine
+   ```
+
+### Aplikasi Android (`apps/android`)
+```bash
+cd apps/android
+gradle --no-daemon testDebugUnitTest assembleDebug
+```
+APK hasil build tersedia di `apps/android/app/build/outputs/apk/debug/app-debug.apk` (atau unduh langsung dari halaman **GitHub Releases**).
+Setelah terpasang di HP Android, buka tab **Lainnya → Pengaturan**, masukkan URL VPS dan Bearer Token, lalu klik **Tes Koneksi**.

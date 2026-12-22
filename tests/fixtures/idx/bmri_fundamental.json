@@ -1,0 +1,89 @@
+{
+  "schema": "idx.fundamentals.v1",
+  "provider": "msn",
+  "fetched_at": "2026-12-22T16:23:14Z",
+  "cached": false,
+  "stale": false,
+  "data": {
+    "symbol": "BMRI",
+    "name": "PT Bank Mandiri (Persero) Tbk",
+    "currency": "IDR",
+    "financial_currency": null,
+    "sector": "Financials",
+    "industry": "Banking Services",
+    "price": 3960.0,
+    "beta": 0.9306,
+    "week52_high": 5375.0,
+    "week52_low": 3200.0,
+    "valuation": {
+      "market_cap": 364980000000000.0,
+      "enterprise_value": 424623500000000.0,
+      "pe_trailing": 5.76297075903564,
+      "pe_forward": 6.0101,
+      "peg": 0.2394,
+      "price_to_book": 1.25,
+      "price_to_sales": 2.3497,
+      "ev_to_ebitda": null,
+      "ev_to_revenue": null
+    },
+    "profitability": {
+      "roe_pct": 22.2689,
+      "roa_pct": 2.6043,
+      "gross_margin_pct": null,
+      "operating_margin_pct": 55.5052,
+      "net_margin_pct": 39.4933
+    },
+    "health": {
+      "debt_to_equity": 0.4324,
+      "current_ratio": null,
+      "quick_ratio": null,
+      "total_debt": null,
+      "total_cash": null
+    },
+    "growth": {
+      "revenue_growth_pct": -8.7328,
+      "earnings_growth_pct": 13.9105,
+      "revenue_cagr_5y_pct": 11.3864,
+      "eps_growth_3y_pct": 10.9851
+    },
+    "dividend": {
+      "yield_pct": 14.4799,
+      "payout_ratio_pct": 83.2831,
+      "ex_dividend_date": "2027-01-04"
+    },
+    "per_share": {
+      "eps_ttm": 687.1456,
+      "eps_forward": null,
+      "book_value": 3150.444,
+      "revenue": 1664.518
+    },
+    "analyst": {
+      "recommendation": "buy",
+      "target_mean": 4680.58,
+      "target_high": 6400.0,
+      "target_low": 3240.0,
+      "analysts": 24
+    },
+    "fiscal_year_end": null,
+    "most_recent_quarter": null,
+    "verdict": {
+      "label": "undervalued",
+      "score": 6,
+      "reasons": [
+        "trailing P/E 5.8 is low (under 10)",
+        "PEG 0.24 under 1: growth is cheap",
+        "ROE 22.3% is strong (over 15%)",
+        "net margin 39.5% is wide",
+        "leverage and margin rules relaxed for a financial company",
+        "revenue shrinking 8.7% year on year",
+        "earnings growing 13.9% year on year",
+        "dividend yield 14.5% is generous"
+      ],
+      "inputs_available": 8
+    },
+    "sources": [
+      "msn:equities",
+      "msn:quotes"
+    ]
+  }
+}

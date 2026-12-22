@@ -1,0 +1,19 @@
+[Unit]
+Description=Stock Engine v4.0 — Dividend & Thesis Monitor API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/stock-engine
+EnvironmentFile=/opt/stock-engine/.env
+ExecStart=/opt/stock-engine/engine-server
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/stock-engine/data /opt/stock-engine/backups /home/ubuntu/.cache
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,39 @@
+{
+  "schema": "idx.quotes.v1",
+  "provider": "msn",
+  "fetched_at": "2026-12-22T16:23:19Z",
+  "cached": false,
+  "stale": false,
+  "data": [
+    {
+      "symbol": "ADRO",
+      "name": "Alamtri Resources Indonesia Tbk PT",
+      "currency": "IDR",
+      "financial_currency": null,
+      "price": 2370.0,
+      "change": -10.0,
+      "change_pct": -0.4202,
+      "previous_close": 2380.0,
+      "open": 2380.0,
+      "day_high": 2390.0,
+      "day_low": 2360.0,
+      "volume": 15709500,
+      "avg_volume_3m": null,
+      "market_cap": 68545180000000.0,
+      "pe_trailing": null,
+      "pe_forward": null,
+      "eps_ttm": null,
+      "price_to_book": null,
+      "dividend_yield_pct": null,
+      "week52_high": 2860.0,
+      "week52_low": 1805.0,
+      "sma50": null,
+      "sma200": null,
+      "shares_outstanding": null,
+      "market_state": null,
+      "market_time": "2026-12-22T16:15:00+07:00",
+      "source": "msn:quotes",
+      "behind_session": false
+    }
+  ]
+}

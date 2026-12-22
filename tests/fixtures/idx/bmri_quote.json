@@ -1,0 +1,39 @@
+{
+  "schema": "idx.quotes.v1",
+  "provider": "msn",
+  "fetched_at": "2026-12-22T16:23:14Z",
+  "cached": false,
+  "stale": false,
+  "data": [
+    {
+      "symbol": "BMRI",
+      "name": "Bank Mandiri (Persero) Tbk PT",
+      "currency": "IDR",
+      "financial_currency": null,
+      "price": 3960.0,
+      "change": 10.0,
+      "change_pct": 0.2532,
+      "previous_close": 3950.0,
+      "open": 3950.0,
+      "day_high": 3960.0,
+      "day_low": 3900.0,
+      "volume": 82626600,
+      "avg_volume_3m": null,
+      "market_cap": 364980000000000.0,
+      "pe_trailing": null,
+      "pe_forward": null,
+      "eps_ttm": null,
+      "price_to_book": null,
+      "dividend_yield_pct": null,
+      "week52_high": 5375.0,
+      "week52_low": 3200.0,
+      "sma50": null,
+      "sma200": null,
+      "shares_outstanding": null,
+      "market_state": null,
+      "market_time": "2026-12-22T16:15:00+07:00",
+      "source": "msn:quotes",
+      "behind_session": false
+    }
+  ]
+}

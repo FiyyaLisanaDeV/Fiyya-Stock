@@ -1,0 +1,90 @@
+{
+  "schema": "idx.fundamentals.v1",
+  "provider": "msn",
+  "fetched_at": "2026-12-22T16:23:19Z",
+  "cached": false,
+  "stale": false,
+  "data": {
+    "symbol": "ADRO",
+    "name": "PT Alamtri Resources Indonesia Tbk",
+    "currency": "IDR",
+    "financial_currency": null,
+    "sector": "Energy",
+    "industry": "Coal",
+    "price": 2370.0,
+    "beta": 0.7638,
+    "week52_high": 2860.0,
+    "week52_low": 1805.0,
+    "valuation": {
+      "market_cap": 68545180000000.0,
+      "enterprise_value": 75656760000000.0,
+      "pe_trailing": 5.601711240058145,
+      "pe_forward": 6.5677,
+      "peg": 0.3122,
+      "price_to_book": 0.83,
+      "price_to_sales": 1.9889,
+      "ev_to_ebitda": null,
+      "ev_to_revenue": null
+    },
+    "profitability": {
+      "roe_pct": 13.7027,
+      "roa_pct": 10.3355,
+      "gross_margin_pct": null,
+      "operating_margin_pct": 35.5001,
+      "net_margin_pct": 26.1456
+    },
+    "health": {
+      "debt_to_equity": 0.3151,
+      "current_ratio": null,
+      "quick_ratio": null,
+      "total_debt": null,
+      "total_cash": null
+    },
+    "growth": {
+      "revenue_growth_pct": 83.9519,
+      "earnings_growth_pct": 63.5933,
+      "revenue_cagr_5y_pct": -5.867,
+      "eps_growth_3y_pct": -42.512
+    },
+    "dividend": {
+      "yield_pct": 15.1488,
+      "payout_ratio_pct": 29.8042,
+      "ex_dividend_date": "2026-12-09"
+    },
+    "per_share": {
+      "eps_ttm": 423.085,
+      "eps_forward": null,
+      "book_value": 3213.58,
+      "revenue": 1174.723
+    },
+    "analyst": {
+      "recommendation": "buy",
+      "target_mean": 0.18,
+      "target_high": 0.24,
+      "target_low": 0.08,
+      "analysts": 14
+    },
+    "fiscal_year_end": null,
+    "most_recent_quarter": null,
+    "verdict": {
+      "label": "undervalued",
+      "score": 8,
+      "reasons": [
+        "trailing P/E 5.6 is low (under 10)",
+        "trades below book value (P/B 0.83)",
+        "PEG 0.31 under 1: growth is cheap",
+        "net margin 26.1% is wide",
+        "debt is 0.32x equity: conservative balance sheet",
+        "revenue growing 84.0% year on year",
+        "earnings growing 63.6% year on year",
+        "dividend yield 15.1% is generous",
+        "analyst mean target sits 100% below the price"
+      ],
+      "inputs_available": 9
+    },
+    "sources": [
+      "msn:equities",
+      "msn:quotes"
+    ]
+  }
+}
